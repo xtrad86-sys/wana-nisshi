@@ -201,9 +201,12 @@ a{color:var(--blue)}
 // 行=floor(緯度×24)、列=floor(経度×16)。北の行から順に西→東へ001〜242。
 const MESH_ROWS=[[858,[62,63,64]],[857,[61,62,63,64,66,67]],[856,[59,60,61,62,63,64,66,67]],[855,[57,58,59,60,61,62,63,64,66]],[854,[57,58,59,60,61,62,63,64,67]],[853,[57,58,59,60,61,62,63,64,65,66,67]],[852,[58,59,60,61,62,63,64,65,66,67]],[851,[60,61,62,63,64,65,66,67]],[850,[60,61,62,63,64,65,66,67,68]],[849,[58,59,60,61,62,63,64,65,66,67,68]],[848,[58,59,60,61,62,63,64,65,66,67,68,69,70,71,72]],[847,[58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]],[846,[59,60,61,62,63,64,65,66,67,68,69,70,71,72,73]],[845,[61,62,63,64,65,66,67,68,69,70,71,72,73]],[844,[63,64,65,66,67,68,69,70,71,72,73]],[843,[63,64,65,66,67,68,69,70,71,72,73]],[842,[66,67,68,69,70,71,72,73]],[841,[65,66,67,68,69,70,71,72,73]],[840,[66,67,68,69,70,71,72,73]],[839,[66,67,68,69,70,71,72,73]],[838,[67,68,69,70,71,72,73,74]],[837,[68,69,70,71,72,73,74,75]],[836,[70,71,72,73,74,75,76]],[835,[71,72,73,74,75,76]],[834,[71,72,73,74,75,76]],[833,[71,72,73,74,75,76]],[832,[73,74,75]]];
 const MESH_INDEX=(()=>{const m={};let n=1;for(const [r,cols] of MESH_ROWS)for(const c of cols)m[r+'_'+(c+2100)]=n++;return m})();
-function meshOf(lat,lon){const n=MESH_INDEX[Math.floor(lat*24)+'_'+Math.floor(lon*16)];return n?String(n).padStart(3,'0'):''}
+// 京都府の位置図の区画線は「日本測地系（旧測地系）」の升目で描かれている。GPS（世界測地系）を旧測地系に直してから番号を出す
+function toTokyo(la,lo){return [la+0.00010696*la-0.000017467*lo-0.0046020,lo+0.000046047*la+0.000083049*lo-0.010041]}
+function toWGS(la,lo){return [la-0.00010695*la+0.000017464*lo+0.0046017,lo-0.000046038*la-0.000083043*lo+0.010040]}
+function meshOf(lat,lon){if(!isFinite(lat)||!isFinite(lon))return '';[lat,lon]=toTokyo(+lat,+lon);const n=MESH_INDEX[Math.floor(lat*24)+'_'+Math.floor(lon*16)];return n?String(n).padStart(3,'0'):''}
 // 区画の境界までの距離（m）… 境界近くは番号が隣とずれる可能性を表示
-function edgeDist(lat,lon){const y=lat*24,x=lon*16;const dy=Math.min(y-Math.floor(y),Math.ceil(y)-y)/24*111000;const dx=Math.min(x-Math.floor(x),Math.ceil(x)-x)/16*111000*Math.cos(lat*Math.PI/180);return Math.min(dx,dy)}
+function edgeDist(lat,lon){[lat,lon]=toTokyo(+lat,+lon);const y=lat*24,x=lon*16;const dy=Math.min(y-Math.floor(y),Math.ceil(y)-y)/24*111000;const dx=Math.min(x-Math.floor(x),Math.ceil(x)-x)/16*111000*Math.cos(lat*Math.PI/180);return Math.min(dx,dy)}
 const MUNI={'26101':'京都市北区','26102':'京都市上京区','26103':'京都市左京区','26104':'京都市中京区','26105':'京都市東山区','26106':'京都市下京区','26107':'京都市南区','26108':'京都市右京区','26109':'京都市伏見区','26110':'京都市山科区','26111':'京都市西京区','26201':'福知山市','26202':'舞鶴市','26203':'綾部市','26204':'宇治市','26205':'宮津市','26206':'亀岡市','26207':'城陽市','26208':'向日市','26209':'長岡京市','26210':'八幡市','26211':'京田辺市','26212':'京丹後市','26213':'南丹市','26214':'木津川市','26303':'大山崎町','26322':'久御山町','26343':'井手町','26344':'宇治田原町','26364':'笠置町','26365':'和束町','26366':'精華町','26367':'南山城村','26407':'京丹波町','26463':'伊根町','26465':'与謝野町'};
 
 // ================= 小物 =================
@@ -211,10 +214,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.12';
+const APP_VER='3.13';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.13':['位置図番号と区画線を、京都府の位置図（旧測地系の升目）に合わせて補正（区画の境界付近で番号が変わることがあります）','保護区の色の位置を補正（南東に約400mずれていたのを修正）'],
   '3.12':['地図に「保護区」ボタン：京都府の位置図から作った鳥獣保護区・銃猟禁止区域などを色で表示（目安）。地図をタップすると区域名が出る','「位置図」ボタンで京都府の位置図そのものを地図に重ねて表示','罠の設置画面で、保護区などの中なら注意を表示'],
   '3.11':['見回り：最初はチェックなし（罠から開いたときはその罠だけ）。天候などを変えてもチェックや入力が消えないように','⚙に「全記録をスマホに保存（CSV）」を追加（オフラインの控え）'],
   '3.10.1':['SOSボタンをホーム画面のいちばん下（マニュアルの下）の大きいボタンに移動。右上には名前が見えるように戻しました'],
@@ -733,9 +737,10 @@ const App={
     const z=this.map.getZoom(),b=this.map.getBounds().pad(0.2);
     for(const k in MESH_INDEX){const [r,c]=k.split('_').map(Number);const s=r/24,n=(r+1)/24,w=c/16,e=(c+1)/16;
       if(n<b.getSouth()||s>b.getNorth()||e<b.getWest()||w>b.getEast())continue;
-      L.rectangle([[s,w],[n,e]],{color:'#c8611d',weight:z>=13?2:1.2,fill:false,dashArray:'6 4',interactive:false}).addTo(g);
+      const cs=[toWGS(s,w),toWGS(s,e),toWGS(n,e),toWGS(n,w)];
+      L.polygon(cs,{color:'#c8611d',weight:z>=13?2:1.2,fill:false,dashArray:'6 4',interactive:false}).addTo(g);
       if(z>=10){const num=String(MESH_INDEX[k]).padStart(3,'0');
-        L.marker([n,w],{interactive:false,icon:L.divIcon({className:'',html:`<span class="mesh-label">${num}</span>`,iconAnchor:[-4,-4]})}).addTo(g)}}
+        L.marker(cs[3],{interactive:false,icon:L.divIcon({className:'',html:`<span class="mesh-label">${num}</span>`,iconAnchor:[-4,-4]})}).addTo(g)}}
   },
   trapMarkers:{},
   drawTraps(){if(!this.map)return;const g=this.layers.traps;g.clearLayers();this.trapMarkers={};const t0=today(),s=this.settings();
