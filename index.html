@@ -214,10 +214,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.13';
+const APP_VER='3.14';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.14':['保護区の表示を作り直し：位置図をもう一度読み直して、区域を「線（多角形）」で描くようにしました。拡大しても境界がくっきり','区域の中にある丸い番号（47など）が空白になっていたのを修正。区域の境目の線も区域に含めるようにしました'],
   '3.13':['位置図番号と区画線を、京都府の位置図（旧測地系の升目）に合わせて補正（区画の境界付近で番号が変わることがあります）','保護区の色の位置を補正（南東に約400mずれていたのを修正）'],
   '3.12':['地図に「保護区」ボタン：京都府の位置図から作った鳥獣保護区・銃猟禁止区域などを色で表示（目安）。地図をタップすると区域名が出る','「位置図」ボタンで京都府の位置図そのものを地図に重ねて表示','罠の設置画面で、保護区などの中なら注意を表示'],
   '3.11':['見回り：最初はチェックなし（罠から開いたときはその罠だけ）。天候などを変えてもチェックや入力が消えないように','⚙に「全記録をスマホに保存（CSV）」を追加（オフラインの控え）'],
@@ -762,14 +763,29 @@ const App={
     this.drawNotes();
   },
   // ---------- 鳥獣保護区等の区域（京都府の位置図から作ったレイヤ。目安） ----------
-  zoneImg:null,zoneVer:'',zoneUrl:'',showZones:true,showPdf:false,pdfUrl:'',
-  async loadZones(cacheOnly){const zi=this.state?.zones;if(!zi)return null;if(this.zoneImg&&this.zoneVer===zi.ver)return this.zoneImg;
+  zoneImg:null,zoneVec:null,zoneVer:'',zoneUrl:'',showZones:true,showPdf:false,pdfUrl:'',
+  // v3.14〜：区域は「線（多角形）」データで描く（拡大してもくっきり）。古いデータ（画像）にも対応
+  async loadZones(cacheOnly){const zi=this.state?.zones;if(!zi)return null;
+    if(this.zoneVer===zi.ver&&(this.zoneVec||this.zoneImg))return this.zoneVec||this.zoneImg;
+    if(zi.hasVec){let t=await DB.thumbGet('__zvec_'+zi.ver);
+      if(!t&&!cacheOnly&&navigator.onLine&&this.cfg.api){try{const r=await this.post({action:'zones',part:'vec'});if(r.data){t=new TextDecoder().decode(Uint8Array.from(atob(r.data),c=>c.charCodeAt(0)));await DB.thumbPut('__zvec_'+zi.ver,t)}}catch(e){}}
+      if(!t)return null;let j;try{j=JSON.parse(t)}catch(e){return null}
+      for(const p of j.polys){let s=90,w=180,n=-90,e=-180;for(const[la,lo]of p.r[0]){if(la<s)s=la;if(la>n)n=la;if(lo<w)w=lo;if(lo>e)e=lo}p.bb=[s,w,n,e]}
+      this.zoneVec=j;this.zoneImg=null;this.zoneVer=zi.ver;return j}
     let d=await DB.thumbGet('__zone_'+zi.ver);
     if(!d&&!cacheOnly&&navigator.onLine&&this.cfg.api){try{const r=await this.post({action:'zones',part:'zone'});if(r.data){d='data:image/png;base64,'+r.data;await DB.thumbPut('__zone_'+zi.ver,d)}}catch(e){}}
     if(!d)return null;
     const img=new Image();await new Promise(res=>{img.onload=res;img.onerror=res;img.src=d});if(!img.naturalWidth)return null;
-    this.zoneImg=img;this.zoneVer=zi.ver;this.zoneUrl=d;return img},
-  zoneAt(lat,lon){const zi=this.state?.zones,img=this.zoneImg;if(!zi||!img||this.zoneVer!==zi.ver||!isFinite(lat)||!isFinite(lon))return null;
+    this.zoneImg=img;this.zoneVec=null;this.zoneVer=zi.ver;this.zoneUrl=d;return img},
+  zoneLabels:{1:'鳥獣保護区等（狩猟禁止）',2:'銃猟禁止区域（わなは可）',3:'銃・くくりわな使用禁止区域'},
+  inRing(la,lo,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a1,o1]=r[i],[a2,o2]=r[j];if((a1>la)!==(a2>la)&&lo<(o2-o1)*(la-a1)/(a2-a1)+o1)c=!c}return c},
+  zoneAt(lat,lon){const zi=this.state?.zones;if(!zi||this.zoneVer!==zi.ver||!isFinite(lat)||!isFinite(lon))return null;
+    if(this.zoneVec){let best=0;const pr={1:3,3:2,2:1};
+      for(const p of this.zoneVec.polys){const b=p.bb;if(lat<b[0]||lat>b[2]||lon<b[1]||lon>b[3])continue;if(best&&pr[p.c]<=pr[best])continue;
+        if(!this.inRing(lat,lon,p.r[0]))continue;let hole=false;for(let i=1;i<p.r.length;i++)if(this.inRing(lat,lon,p.r[i])){hole=true;break}
+        if(!hole)best=p.c}
+      return best?{cls:best,label:this.zoneLabels[best]}:null}
+    const img=this.zoneImg;if(!img)return null;
     const [[S,W],[N,E]]=zi.bounds;if(lat<S||lat>N||lon<W||lon>E)return null;
     const m=a=>Math.log(Math.tan(Math.PI/4+a*Math.PI/360));
     const x=Math.floor((lon-W)/(E-W)*img.naturalWidth),y=Math.floor((m(N)-m(lat))/(m(N)-m(S))*img.naturalHeight);
@@ -777,19 +793,18 @@ const App={
     g.clearRect(0,0,1,1);g.drawImage(img,x,y,1,1,0,0,1,1);const d=g.getImageData(0,0,1,1).data;if(d[3]<40)return null;
     const ref={1:[214,32,32],2:[28,92,220],3:[150,20,200]};let best=0,bd=1e9;
     for(const k in ref){const r=ref[k],dd=(r[0]-d[0])**2+(r[1]-d[1])**2+(r[2]-d[2])**2;if(dd<bd){bd=dd;best=+k}}
-    const lab={1:'鳥獣保護区等（狩猟禁止）',2:'銃猟禁止区域（わなは可）',3:'銃・くくりわな使用禁止区域'};
-    return {cls:best,label:lab[best]}},
+    return {cls:best,label:this.zoneLabels[best]}},
   zoneWarnHtml(trapType){const f=this.form,p=f.preset||this.loc;if(!p)return '';const z=this.zoneAt(+p.lat,+p.lon);if(!z)return '';
     if(z.cls===1)return `<div class="zonewarn z1">⚠ 今の場所は「鳥獣保護区等」の中の可能性があります（狩猟禁止）。紙の位置図と現地の標識を確かめてください。</div>`;
     if(z.cls===3)return `<div class="zonewarn z3">⚠ 「銃・くくりわな使用禁止区域」の中の可能性があります。${trapType==='くくりわな'?'くくりわなは使えません。':'くくりわなは使えません（箱わな等は可）。'}</div>`;
     return `<div class="zonewarn z2">ℹ 銃猟禁止区域の中です（わな猟はできます）。</div>`},
   toggleZones(){if(!this.state?.zones)return toast('保護区のデータがまだありません（管理者がドライブに置くと使えます）',4500);
-    this.showZones=!this.showZones;this.drawZones();if(this.showZones&&!this.zoneImg)this.loadZones().then(()=>this.drawZones())},
+    this.showZones=!this.showZones;this.drawZones();if(this.showZones&&!this.zoneImg&&!this.zoneVec)this.loadZones().then(()=>this.drawZones())},
   async togglePdfMap(){const zi=this.state?.zones;if(!zi?.hasMap)return toast('位置図の画像がまだありません（管理者がドライブに置くと使えます）',4500);
     if(this.showPdf){this.showPdf=false;return this.drawZones()}
     if(!this.pdfUrl){let d=await DB.thumbGet('__zmap_'+zi.ver);
       if(!d){if(!navigator.onLine)return toast('位置図は電波のある所で一度開いてください',4000);
-        if(!confirm('京都府の位置図（約3MB）を取り込みます。電波の良い所で行ってください。一度取り込めば圏外でも見られます。'))return;
+        if(!confirm('京都府の位置図（約4MB）を取り込みます。電波の良い所で行ってください。一度取り込めば圏外でも見られます。'))return;
         toast('位置図を取り込んでいます…',6000);
         try{const r=await this.post({action:'zones',part:'map'});if(r.data){d='data:image/jpeg;base64,'+r.data;await DB.thumbPut('__zmap_'+zi.ver,d)}}catch(e){return toast('取り込めませんでした：'+(e.message||e),5000)}}
       this.pdfUrl=d}
@@ -801,10 +816,14 @@ const App={
     if(!zi){lg.classList.remove('open');return}
     const b=zi.bounds;
     if(this.showPdf&&this.pdfUrl)this.pdfLayer=L.imageOverlay(this.pdfUrl,b,{opacity:.6,pane:'zonePane'}).addTo(this.map);
-    if(this.showZones&&this.zoneUrl)this.zoneLayer=L.imageOverlay(this.zoneUrl,b,{opacity:.85,pane:'zonePane'}).addTo(this.map);
-    if(this.showZones&&this.zoneUrl){lg.innerHTML=`<b>${esc(zi.title||'鳥獣保護区等')}</b><br><i style="background:#d62020"></i>鳥獣保護区等（狩猟禁止）<br><i style="background:#1c5cdc"></i>銃猟禁止（わなは可）<br><i style="background:#9614c8"></i>銃・くくりわな禁止<br><span style="color:#666">目安です。境界付近は紙の位置図と現地の標識で確認</span>`;lg.classList.add('open')}
+    const has=this.zoneVec||this.zoneUrl;
+    if(this.showZones&&this.zoneVec){const col={1:'#d62020',2:'#1c5cdc',3:'#9614c8'},rd=this._zr||(this._zr=L.canvas({pane:'zonePane',padding:.3}));
+      const ps=[...this.zoneVec.polys].sort((a,b)=>({2:0,3:1,1:2}[a.c])-({2:0,3:1,1:2}[b.c]));
+      this.zoneLayer=L.layerGroup(ps.map(p=>L.polygon(p.r,{renderer:rd,pane:'zonePane',interactive:false,color:col[p.c],weight:2,opacity:.95,fillColor:col[p.c],fillOpacity:p.c===3?.38:.3}))).addTo(this.map)}
+    else if(this.showZones&&this.zoneUrl)this.zoneLayer=L.imageOverlay(this.zoneUrl,b,{opacity:.85,pane:'zonePane'}).addTo(this.map);
+    if(this.showZones&&has){lg.innerHTML=`<b>${esc(zi.title||'鳥獣保護区等')}</b><br><i style="background:#d62020"></i>鳥獣保護区等（狩猟禁止）<br><i style="background:#1c5cdc"></i>銃猟禁止（わなは可）<br><i style="background:#9614c8"></i>銃・くくりわな禁止<br><span style="color:#666">目安です。境界付近は紙の位置図と現地の標識で確認</span>`;lg.classList.add('open')}
     else lg.classList.remove('open')},
-  zoneClick(e){if(this.fixing||!this.showZones||!this.zoneImg)return;const z=this.zoneAt(e.latlng.lat,e.latlng.lng);
+  zoneClick(e){if(this.fixing||!this.showZones||!(this.zoneImg||this.zoneVec))return;const z=this.zoneAt(e.latlng.lat,e.latlng.lng);
     L.popup({autoPan:false}).setLatLng(e.latlng).setContent(z?`<b>${esc(z.label)}</b><br><span style="color:#666">位置図からの目安</span>`:'色の付いた区域の外です<br><span style="color:#666">（目安。標識も確認）</span>').openOn(this.map)},
 
   // 下調べ・痕跡メモ（位置のあるもの）を📝で表示
