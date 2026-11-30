@@ -151,6 +151,11 @@ a{color:var(--blue)}
 #crosshair{display:none;position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:900;pointer-events:none}
 #crosshair.open{display:block}
 #mapWrap{position:relative;flex:1;display:flex}
+#zoneLegend{display:none;position:absolute;left:8px;bottom:calc(26px + env(safe-area-inset-bottom));z-index:800;background:rgba(255,255,255,.94);border-radius:10px;padding:6px 9px;font-size:12px;line-height:1.5;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:70%}
+#zoneLegend.open{display:block}
+#zoneLegend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+.zonewarn{border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px;font-weight:700}
+.zonewarn.z1{background:#fde4e4;color:#a01f1f}.zonewarn.z3{background:#f1e2fb;color:#6a1594}.zonewarn.z2{background:#e4eefc;color:#1c4f9c;font-weight:600}
 /* 写真 */
 .pstrip{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px}
 .pstrip img{width:76px;height:76px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:#e8ebe8}
@@ -182,10 +187,10 @@ a{color:var(--blue)}
 <div class="sheet" id="sheet"><div class="hd"><h3 id="sheetTitle"></h3><button class="iconbtn" onclick="App.closeSheet()">閉じる</button></div><div class="bd" id="sheetBody"></div></div>
 <div id="mapView"><div class="bar"><button onclick="App.closeMap()">← 戻る</button><b></b>
   <button id="bStd" class="on" onclick="App.setBase('std')">地図</button><button id="bPhoto" onclick="App.setBase('photo')">写真</button>
-  <button id="bGrid" class="on" onclick="App.toggleGrid()">区画</button><button id="bOld" onclick="App.toggleRemoved()">撤去済</button><button id="bNote" class="on" onclick="App.toggleNotes()">📝メモ</button><button onclick="App.mapToMe()">現在地</button><button class="sos" onclick="App.openSOS()">SOS</button></div>
+  <button id="bGrid" class="on" onclick="App.toggleGrid()">区画</button><button id="bOld" onclick="App.toggleRemoved()">撤去済</button><button id="bNote" class="on" onclick="App.toggleNotes()">📝メモ</button><button id="bZone" onclick="App.toggleZones()">保護区</button><button id="bPdf" onclick="App.togglePdfMap()">位置図</button><button onclick="App.mapToMe()">現在地</button><button class="sos" onclick="App.openSOS()">SOS</button></div>
   <div id="mapWrap"><div id="map"></div>
   <svg id="crosshair" viewBox="0 0 44 44"><circle cx="22" cy="22" r="9" fill="none" stroke="#c8611d" stroke-width="3"/><path d="M22 0v13M22 31v13M0 22h13M31 22h13" stroke="#c8611d" stroke-width="3"/></svg>
-  <div id="fixPanel"></div></div></div>
+  <div id="fixPanel"></div><div id="zoneLegend"></div></div></div>
 <div id="viewer" onclick="App.closeViewer()"><button class="x">閉じる</button><button class="x" style="right:auto;left:10px" onclick="event.stopPropagation();App.saveViewer()">スマホに保存</button><img id="viewerImg" alt=""><div class="cap" id="viewerCap"></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" style="display:none">
@@ -206,10 +211,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.11';
+const APP_VER='3.12';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.12':['地図に「保護区」ボタン：京都府の位置図から作った鳥獣保護区・銃猟禁止区域などを色で表示（目安）。地図をタップすると区域名が出る','「位置図」ボタンで京都府の位置図そのものを地図に重ねて表示','罠の設置画面で、保護区などの中なら注意を表示'],
   '3.11':['見回り：最初はチェックなし（罠から開いたときはその罠だけ）。天候などを変えてもチェックや入力が消えないように','⚙に「全記録をスマホに保存（CSV）」を追加（オフラインの控え）'],
   '3.10.1':['SOSボタンをホーム画面のいちばん下（マニュアルの下）の大きいボタンに移動。右上には名前が見えるように戻しました'],
   '3.10':['「SOS」ボタンを追加。現在地入りのSMSを登録した相手に送れる（相手は⚙で各自が登録）','SOS画面に、119・110への電話と、圏外のときの連絡方法の案内'],
@@ -278,6 +284,7 @@ const App={
     setTimeout(()=>$('#splash').classList.add('hide'),2300);
     this.queue=await DB.all();
     this.render();
+    this.loadZones(true);
     setTimeout(()=>this.checkUpdateNotice(),2400);
     if(!this.cfg.api||!this.cfg.token){this.openSettings();}
     this.locate();
@@ -459,7 +466,7 @@ const App={
       <label class="f">わなの種類</label>${this.chipHtml('trapType',TRAP_TYPES.map(x=>x.v),f.trapType)}
       <div class="row"><div><label class="f">罠ID</label><input type="text" data-f="trapId" value="${esc(f.trapId)}" oninput="App.form.idEdited=true"></div>
       <div><label class="f">設置者</label><select data-f="owner">${(this.state?.users||[{name:this.me()}]).map(u=>`<option ${u.name===f.owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div></div>
-      ${this.locBlock()}${this.dateBlock()}
+      ${this.locBlock()}${this.zoneWarnHtml(f.trapType)}${this.dateBlock()}
       <label class="f">目印・設置場所メモ</label><textarea data-f="memo" placeholder="例：沢沿いの獣道、赤テープ">${esc(f.memo||'')}</textarea>
       ${this.photoBlock('<b>おすすめは2枚</b>（地図で場所を思い出す手がかりになります）<br>1枚目（引き）：目印のテープや特徴のある木を入れて、少し離れて<br>2枚目（寄り）：罠を埋めた地面と獣道の向き')}
       <div class="hint">標識（住所・氏名・登録番号等）の装着を忘れずに。わなは1人30基まで。</div>
@@ -471,6 +478,8 @@ const App={
     if(!this.loc&&!f.meshOverride&&!f.preset)return toast('位置が取れていません。再取得するか番号を手入力してください');
     const dup=this.activeTraps().find(t=>t.id===f.trapId);
     if(dup&&!confirm(`${f.trapId} は稼働中です。移設として場所を更新しますか？`))return;
+    {const p=f.preset||this.loc,z=p&&this.zoneAt(+p.lat,+p.lon);
+      if(z&&(z.cls===1||(z.cls===3&&f.trapType==='くくりわな'))&&!confirm(`この場所は「${z.label}」の中の可能性があります（位置図からの目安）。\n紙の位置図と現地の標識を確かめましたか？\n\nそれでも記録しますか？`))return}
     const mine=this.activeTraps().filter(t=>t.owner===f.owner).length+(dup?0:1);
     if(mine>30&&!confirm(`${f.owner}さんの稼働中の罠が${mine}基になります（上限30基）。続けますか？`))return;
     const ev={...this.baseEvent('set'),trapId:f.trapId.trim(),trapType:f.trapType,owner:f.owner,photos:f.photos||[]};
@@ -692,6 +701,8 @@ const App={
     this.layers.std=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>'});
     this.layers.photo=L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>'});
     this.layers.std.addTo(m);
+    m.createPane('zonePane');m.getPane('zonePane').style.zIndex=350;m.getPane('zonePane').style.pointerEvents='none';
+    m.on('click',e=>this.zoneClick(e));
     this.layers.grid=L.layerGroup().addTo(m);this.layers.traps=L.layerGroup().addTo(m);this.layers.me=L.layerGroup().addTo(m);
     m.on('zoomend moveend',()=>this.drawGrid());
     m.on('move',()=>{if(this.fixing)this.updateFixPanel()});
@@ -706,6 +717,7 @@ const App={
       else if(this.loc)this.map.setView([this.loc.lat,this.loc.lon],15);
       else{const a=this.activeTraps().filter(x=>x.lat&&x.lon);if(a.length)this.map.fitBounds(a.map(x=>[+x.lat,+x.lon]),{maxZoom:16,padding:[30,30]})}
       if(startFix&&focusId)this.startFix(focusId);
+      this.drawZones();
     },50);
   },
   closeMap(){this.cancelFix();$('#mapView').classList.remove('open')},
@@ -744,6 +756,52 @@ const App={
       this.trapMarkers[t.id]=mk}
     this.drawNotes();
   },
+  // ---------- 鳥獣保護区等の区域（京都府の位置図から作ったレイヤ。目安） ----------
+  zoneImg:null,zoneVer:'',zoneUrl:'',showZones:true,showPdf:false,pdfUrl:'',
+  async loadZones(cacheOnly){const zi=this.state?.zones;if(!zi)return null;if(this.zoneImg&&this.zoneVer===zi.ver)return this.zoneImg;
+    let d=await DB.thumbGet('__zone_'+zi.ver);
+    if(!d&&!cacheOnly&&navigator.onLine&&this.cfg.api){try{const r=await this.post({action:'zones',part:'zone'});if(r.data){d='data:image/png;base64,'+r.data;await DB.thumbPut('__zone_'+zi.ver,d)}}catch(e){}}
+    if(!d)return null;
+    const img=new Image();await new Promise(res=>{img.onload=res;img.onerror=res;img.src=d});if(!img.naturalWidth)return null;
+    this.zoneImg=img;this.zoneVer=zi.ver;this.zoneUrl=d;return img},
+  zoneAt(lat,lon){const zi=this.state?.zones,img=this.zoneImg;if(!zi||!img||this.zoneVer!==zi.ver||!isFinite(lat)||!isFinite(lon))return null;
+    const [[S,W],[N,E]]=zi.bounds;if(lat<S||lat>N||lon<W||lon>E)return null;
+    const m=a=>Math.log(Math.tan(Math.PI/4+a*Math.PI/360));
+    const x=Math.floor((lon-W)/(E-W)*img.naturalWidth),y=Math.floor((m(N)-m(lat))/(m(N)-m(S))*img.naturalHeight);
+    const c=this._zc||(this._zc=document.createElement('canvas'));c.width=1;c.height=1;const g=c.getContext('2d',{willReadFrequently:true});
+    g.clearRect(0,0,1,1);g.drawImage(img,x,y,1,1,0,0,1,1);const d=g.getImageData(0,0,1,1).data;if(d[3]<40)return null;
+    const ref={1:[214,32,32],2:[28,92,220],3:[150,20,200]};let best=0,bd=1e9;
+    for(const k in ref){const r=ref[k],dd=(r[0]-d[0])**2+(r[1]-d[1])**2+(r[2]-d[2])**2;if(dd<bd){bd=dd;best=+k}}
+    const lab={1:'鳥獣保護区等（狩猟禁止）',2:'銃猟禁止区域（わなは可）',3:'銃・くくりわな使用禁止区域'};
+    return {cls:best,label:lab[best]}},
+  zoneWarnHtml(trapType){const f=this.form,p=f.preset||this.loc;if(!p)return '';const z=this.zoneAt(+p.lat,+p.lon);if(!z)return '';
+    if(z.cls===1)return `<div class="zonewarn z1">⚠ 今の場所は「鳥獣保護区等」の中の可能性があります（狩猟禁止）。紙の位置図と現地の標識を確かめてください。</div>`;
+    if(z.cls===3)return `<div class="zonewarn z3">⚠ 「銃・くくりわな使用禁止区域」の中の可能性があります。${trapType==='くくりわな'?'くくりわなは使えません。':'くくりわなは使えません（箱わな等は可）。'}</div>`;
+    return `<div class="zonewarn z2">ℹ 銃猟禁止区域の中です（わな猟はできます）。</div>`},
+  toggleZones(){if(!this.state?.zones)return toast('保護区のデータがまだありません（管理者がドライブに置くと使えます）',4500);
+    this.showZones=!this.showZones;this.drawZones();if(this.showZones&&!this.zoneImg)this.loadZones().then(()=>this.drawZones())},
+  async togglePdfMap(){const zi=this.state?.zones;if(!zi?.hasMap)return toast('位置図の画像がまだありません（管理者がドライブに置くと使えます）',4500);
+    if(this.showPdf){this.showPdf=false;return this.drawZones()}
+    if(!this.pdfUrl){let d=await DB.thumbGet('__zmap_'+zi.ver);
+      if(!d){if(!navigator.onLine)return toast('位置図は電波のある所で一度開いてください',4000);
+        if(!confirm('京都府の位置図（約3MB）を取り込みます。電波の良い所で行ってください。一度取り込めば圏外でも見られます。'))return;
+        toast('位置図を取り込んでいます…',6000);
+        try{const r=await this.post({action:'zones',part:'map'});if(r.data){d='data:image/jpeg;base64,'+r.data;await DB.thumbPut('__zmap_'+zi.ver,d)}}catch(e){return toast('取り込めませんでした：'+(e.message||e),5000)}}
+      this.pdfUrl=d}
+    this.showPdf=!!this.pdfUrl;this.drawZones()},
+  drawZones(){if(!this.map)return;const zi=this.state?.zones;
+    for(const k of ['pdfLayer','zoneLayer'])if(this[k]){this.map.removeLayer(this[k]);this[k]=null}
+    $('#bZone')?.classList.toggle('on',!!(zi&&this.showZones));$('#bPdf')?.classList.toggle('on',!!(zi&&this.showPdf));
+    const lg=$('#zoneLegend');
+    if(!zi){lg.classList.remove('open');return}
+    const b=zi.bounds;
+    if(this.showPdf&&this.pdfUrl)this.pdfLayer=L.imageOverlay(this.pdfUrl,b,{opacity:.6,pane:'zonePane'}).addTo(this.map);
+    if(this.showZones&&this.zoneUrl)this.zoneLayer=L.imageOverlay(this.zoneUrl,b,{opacity:.85,pane:'zonePane'}).addTo(this.map);
+    if(this.showZones&&this.zoneUrl){lg.innerHTML=`<b>${esc(zi.title||'鳥獣保護区等')}</b><br><i style="background:#d62020"></i>鳥獣保護区等（狩猟禁止）<br><i style="background:#1c5cdc"></i>銃猟禁止（わなは可）<br><i style="background:#9614c8"></i>銃・くくりわな禁止<br><span style="color:#666">目安です。境界付近は紙の位置図と現地の標識で確認</span>`;lg.classList.add('open')}
+    else lg.classList.remove('open')},
+  zoneClick(e){if(this.fixing||!this.showZones||!this.zoneImg)return;const z=this.zoneAt(e.latlng.lat,e.latlng.lng);
+    L.popup({autoPan:false}).setLatLng(e.latlng).setContent(z?`<b>${esc(z.label)}</b><br><span style="color:#666">位置図からの目安</span>`:'色の付いた区域の外です<br><span style="color:#666">（目安。標識も確認）</span>').openOn(this.map)},
+
   // 下調べ・痕跡メモ（位置のあるもの）を📝で表示
   showNotes:true,noteMarkers:{},
   toggleNotes(){this.showNotes=!this.showNotes;$('#bNote').classList.toggle('on',this.showNotes);this.drawNotes()},
@@ -945,6 +1003,7 @@ const App={
       }
       if(!res)res=await this.post({action:'state'});
       this.state=res.state;LS.set('state',this.state);
+      if(this.state?.zones&&this.zoneVer!==this.state.zones.ver)this.loadZones().then(img=>{if(!img)return;if(this.map&&$('#mapView').classList.contains('open'))this.drawZones();if(this.form.useLoc)this.renderForm()});
       this.lastErr='';this.errKind='';if(manual)toast('同期しました');
     }catch(e){this.lastErr=String(e.message||e);this.errKind=e.kind||'server';this.lastTry=Date.now();if(manual)toast(this.status().msg,5000)}
     finally{clearTimeout(watchdog);this.syncing=false;this.syncLabel='';this.render();if(this.map&&$('#mapView').classList.contains('open')&&!this.fixing)this.drawTraps()}
