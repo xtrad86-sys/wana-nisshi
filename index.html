@@ -227,10 +227,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.15.1';
+const APP_VER='3.15.2';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.15.2':['スマホの画面下の「戻る」（◁）で、開いている画面（入力・地図・写真）だけが閉じるように。ホーム画面では2回続けて押すとアプリが閉じます'],
   '3.15.1':['更新のお知らせが長いとき、画面からはみ出して「OK」が押せなかったのを修正（お知らせの中だけスクロールし、ボタンはいつも下に見える）'],
   '3.15':['⚙に「研究に参加する」を追加（プロジェクトチームX）。オンにすると、見回りの開始・終了、罠の通知のしかた・電波、捕獲から処理までの時間を記録できます（どれも入力しなくても保存できます）','罠と記録は同じチームの人だけに見えるように（別のチームの猟師には狩場が見えません）','農業者・一般の協力者は「獣害・目撃・痕跡・意見」を報告できる画面に。報告は地図の「報告」で見られます'],
   '3.14':['保護区の表示を作り直し：位置図をもう一度読み直して、区域を「線（多角形）」で描くようにしました。拡大しても境界がくっきり','区域の中にある丸い番号（47など）が空白になっていたのを修正。区域の境目の線も区域に含めるようにしました'],
@@ -313,6 +314,7 @@ const App={
     {const mv=LS.get('state',null)?.manual?.ver;$('#splashVer').textContent='アプリ v'+APP_VER+(mv?'　マニュアル v'+mv:'')}
     setTimeout(()=>$('#splash').classList.add('hide'),2300);
     this.queue=await DB.all();
+    this.initBack();
     this.render();
     this.loadZones(true);
     setTimeout(()=>this.checkUpdateNotice(),2400);
@@ -461,9 +463,38 @@ const App={
     $('#main').innerHTML=h;
   },
 
+
+  // ---------- スマホの「戻る」（画面下の ◁ ）v3.15.2 ----------
+  // 画面（入力・地図・写真・お知らせ）を開くたびに履歴を1つ積み、戻るで一番上の画面だけを閉じる。
+  // ホーム画面では1回目は案内だけ出し、2秒以内にもう一度押すとアプリを閉じる。
+  hist:{ignore:0,pending:[],exitAt:0,guardTimer:null},
+  initBack(){try{history.replaceState({l:'root'},'');history.pushState({l:'home'},'')}catch(e){}
+    window.addEventListener('popstate',()=>this.onBack())},
+  pushLayer(l){if(this.hist.ignore){this.hist.pending.push(l);return}try{history.pushState({l},'')}catch(e){}},
+  popLayer(l){const p=this.hist.pending.lastIndexOf(l);if(p>=0){this.hist.pending.splice(p,1);return}
+    if(history.state&&history.state.l===l){this.hist.ignore++;history.back()}},
+  topLayer(){if($('#viewer').classList.contains('open'))return 'viewer';if($('#notice').classList.contains('open'))return 'notice';
+    if($('#sheet').classList.contains('open'))return 'sheet';if($('#mapView').classList.contains('open'))return 'map';return ''},
+  onBack(){
+    if(this.hist.ignore>0){this.hist.ignore--;if(!this.hist.ignore){const p=this.hist.pending.splice(0);for(const l of p){try{history.pushState({l},'')}catch(e){}}}return}
+    const top=this.topLayer();
+    if(top){// 端末の戻る：いちばん上の画面を閉じる（履歴はもう1つ戻っているので積み直さない）
+      if(top==='viewer'){$('#viewer').classList.remove('open');$('#viewerImg').src=''}
+      else if(top==='notice'){$('#notice').classList.remove('open');LS.set('seenVer',APP_VER)}
+      else if(top==='sheet'){$('#sheet').classList.remove('open');$('#sheetBg').classList.remove('open');this.form={}}
+      else if(top==='map'){if(this.fixing){this.cancelFix();try{history.pushState({l:'map'},'')}catch(e){}toast('位置の補正をやめました')}else{this.cancelFix();$('#mapView').classList.remove('open')}}
+      if(history.state?.l==='root'){try{history.pushState({l:'home'},'')}catch(e){}}
+      return}
+    // ホーム画面：1回目は案内。2秒以内にもう一度押すと、そのまま閉じる（何もしない＝端末がアプリを閉じる）
+    if(history.state?.l==='root'){
+      if(Date.now()-this.hist.exitAt<2000)return;
+      this.hist.exitAt=Date.now();toast('もう一度「戻る」でアプリを閉じます',2000);
+      clearTimeout(this.hist.guardTimer);this.hist.guardTimer=setTimeout(()=>{if(history.state?.l==='root'){try{history.pushState({l:'home'},'')}catch(e){}}},2100);
+    }
+  },
   // ---------- シート（入力画面） ----------
-  openSheet(title,html){$('#sheetTitle').textContent=title;$('#sheetBody').innerHTML=html;$('#sheet').classList.add('open');$('#sheetBg').classList.add('open');$('#sheet').scrollTop=0},
-  closeSheet(){$('#sheet').classList.remove('open');$('#sheetBg').classList.remove('open');this.form={}},
+  openSheet(title,html){if(!$('#sheet').classList.contains('open'))this.pushLayer('sheet');$('#sheetTitle').textContent=title;$('#sheetBody').innerHTML=html;$('#sheet').classList.add('open');$('#sheetBg').classList.add('open');$('#sheet').scrollTop=0},
+  closeSheet(){if($('#sheet').classList.contains('open'))this.popLayer('sheet');$('#sheet').classList.remove('open');$('#sheetBg').classList.remove('open');this.form={}},
   // 画面を描き直す前に、いま画面に入っている値（文字・チェック・結果）を読み取っておく（天候を押しても選択が戻らないように）
   readAll(){if(!this.form._rendered)return;this.readInputs();const b=$('#sheetBody');
     if(this.form.sel)b.querySelectorAll('[data-sel]').forEach(el=>this.form.sel[el.dataset.sel]=el.checked);
@@ -666,7 +697,7 @@ const App={
     if(!p)for(const r of this.records()||[]){for(const x of this.recPhotos(r))if(x.id===key||x.local===key)p=x}
     if(!p)for(const r of this.reports()){for(const x of this.recPhotos(r))if(x.id===key||x.local===key)p=x}
     if(!p)return;const img=$('#viewerImg');$('#viewerCap').textContent=`${md(p.date)} ${p.time||''} ${TYPE_JA[p.kind]||p.kind||''}${p.by?'・'+p.by:''}`;
-    $('#viewer').classList.add('open');
+    if(!$('#viewer').classList.contains('open'))this.pushLayer('viewer');$('#viewer').classList.add('open');
     if(p.local){img.src=p.full||p.src;return}
     img.src=this.thumbMem[p.id]||await DB.thumbGet(p.id)||NOIMG;
     if(this.fullMem?.[p.id]){img.src=this.fullMem[p.id];return}
@@ -687,7 +718,7 @@ const App={
     $('#noticeTitle').textContent=`v${APP_VER} に更新しました`;
     $('#noticeList').innerHTML=items.join('')||'<li>細かな修正</li>';
     {const mv=this.state?.manual?.ver;$('#noticeManual').textContent=`📖 マニュアル${mv?' v'+mv:''}（PDF）を開く`}
-    $('#notice').classList.add('open')},
+    if(!$('#notice').classList.contains('open'))this.pushLayer('notice');$('#notice').classList.add('open')},
   // マニュアルPDF：サーバー（Googleドライブ）から取り、スマホにも残す（圏外でも開ける）
   async openManual(){
     const info=this.state?.manual;const cached=await DB.thumbGet('__manual');const cachedVer=LS.get('manualVer','');
@@ -700,8 +731,8 @@ const App={
       await DB.thumbPut('__manual',d);LS.set('manualVer',r.ver||'');open(d,r.ver)}
     catch(e){if(cached)open(cached,cachedVer);else toast('マニュアルを取得できませんでした：'+(e.message||e),5000)}
   },
-  closeNotice(){$('#notice').classList.remove('open');LS.set('seenVer',APP_VER)},
-  closeViewer(){$('#viewer').classList.remove('open');$('#viewerImg').src=''},
+  closeNotice(){if($('#notice').classList.contains('open'))this.popLayer('notice');$('#notice').classList.remove('open');LS.set('seenVer',APP_VER)},
+  closeViewer(){if($('#viewer').classList.contains('open'))this.popLayer('viewer');$('#viewer').classList.remove('open');$('#viewerImg').src=''},
   formPhoto(id){const t=this.traps().find(x=>x.id===id);if(!t)return;
     this.form={render:()=>{const f=this.form;this.openSheet(id+' に写真を追加',`
       <div class="small">${esc(t.type)}・${esc(t.mesh||'---')} ${esc((t.city||'')+(t.oaza||''))}（${esc(t.owner)}）。場所は罠の位置になります。</div>
@@ -764,6 +795,7 @@ const App={
     return true;
   },
   openMap(focusId,startFix){
+    if(!$('#mapView').classList.contains('open'))this.pushLayer('map');
     $('#mapView').classList.add('open');
     if(!this.ensureMap())return;
     setTimeout(()=>{this.map.invalidateSize();this.drawTraps();this.drawGrid();this.drawMe();
@@ -775,7 +807,7 @@ const App={
       this.drawZones();
     },50);
   },
-  closeMap(){this.cancelFix();$('#mapView').classList.remove('open')},
+  closeMap(){this.cancelFix();if($('#mapView').classList.contains('open'))this.popLayer('map');$('#mapView').classList.remove('open')},
   setBase(b){if(!this.map)return;this.map.removeLayer(this.layers[this.base]);this.base=b;this.layers[b].addTo(this.map);this.layers[b].bringToBack();$('#bStd').classList.toggle('on',b==='std');$('#bPhoto').classList.toggle('on',b==='photo')},
   toggleGrid(){this.showGrid=!this.showGrid;$('#bGrid').classList.toggle('on',this.showGrid);this.drawGrid()},
   toggleRemoved(){this.showRemoved=!this.showRemoved;$('#bOld').classList.toggle('on',this.showRemoved);this.drawTraps()},
