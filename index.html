@@ -33,12 +33,14 @@ header h1 .ttl .me{font-size:12px;font-weight:600}
 /* 更新のお知らせ */
 #notice{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:20px}
 #notice.open{display:flex}
-#notice .box{background:#fff;border-radius:18px;max-width:420px;width:100%;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#notice .box{background:#fff;border-radius:18px;max-width:420px;width:100%;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}
+#notice .top,#notice .btns{flex:0 0 auto}
 #notice .top{background:#14241b;color:#fff;padding:18px;display:flex;gap:14px;align-items:center}
 #notice .top img{width:64px;height:64px;border-radius:50%}
 #notice .top b{font-size:18px;display:block}
 #notice .top span{font-size:12px;color:#c9a24a;letter-spacing:.1em}
-#notice ul{margin:14px 18px 6px;padding-left:20px;line-height:1.6;font-size:15px}
+#notice ul{margin:14px 18px 6px;padding-left:20px;line-height:1.6;font-size:15px;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#notice .btns{border-top:1px solid #eee}
 #notice .btns{display:flex;flex-direction:column;gap:8px;padding:12px 18px 18px}
 .manualbtn{display:block;text-align:center;text-decoration:none}
 header .me{font-size:13px;opacity:.85}
@@ -225,10 +227,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.15';
+const APP_VER='3.15.1';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.15.1':['更新のお知らせが長いとき、画面からはみ出して「OK」が押せなかったのを修正（お知らせの中だけスクロールし、ボタンはいつも下に見える）'],
   '3.15':['⚙に「研究に参加する」を追加（プロジェクトチームX）。オンにすると、見回りの開始・終了、罠の通知のしかた・電波、捕獲から処理までの時間を記録できます（どれも入力しなくても保存できます）','罠と記録は同じチームの人だけに見えるように（別のチームの猟師には狩場が見えません）','農業者・一般の協力者は「獣害・目撃・痕跡・意見」を報告できる画面に。報告は地図の「報告」で見られます'],
   '3.14':['保護区の表示を作り直し：位置図をもう一度読み直して、区域を「線（多角形）」で描くようにしました。拡大しても境界がくっきり','区域の中にある丸い番号（47など）が空白になっていたのを修正。区域の境目の線も区域に含めるようにしました'],
   '3.13':['位置図番号と区画線を、京都府の位置図（旧測地系の升目）に合わせて補正（区画の境界付近で番号が変わることがあります）','保護区の色の位置を補正（南東に約400mずれていたのを修正）'],
