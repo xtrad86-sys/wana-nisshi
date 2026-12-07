@@ -256,10 +256,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.18';
+const APP_VER='3.18.1';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.18.1':['iPhone対応：⚙ に「招待リンクを貼り付けて接続」を追加（iPhoneはホーム画面のアイコンから開くと、Safariで開いたときの設定が引き継がれないため）','iPhoneでSOSのSMSに宛先・本文が入るように'],
   '3.18':['「書類に使う情報」（狩猟者登録番号・居住地）を自分で入れられるように（⚙ からいつでも直せます）。府に出す書類の登録番号・居住地の欄に使います'],
   '3.17':['「📄 自分の提出用の表」を追加：自分の出猟カレンダー・登録証裏面を、アプリでいつでも見られます（ほかの人の分は見えません）','その画面の「印刷・PDFで保存」で、印刷やPDF保存ができます。押し忘れがないか、ときどき確かめてください'],
   '3.16':['罠に「区分」を追加：チーム研究（綾部市内）／個人（研究外）。綾部市の外の罠は自動で「個人（研究外）」になり、研究の集計・市への報告には入りません（自分の記録としてはいつもどおり見られます）','罠に使う通知機器を選べるように（チーム備品／個人所有）。チーム備品を研究外の罠に使うときは注意が出ます','見回り終了のときにも区分を選べます（市外だけの見回りは「個人」）'],
@@ -1347,7 +1348,9 @@ const App={
 
   // ---------- 設定 ----------
   openSettings(){this.form={};this.openSheet('設定',`
-    <div class="small">招待リンクを開けば自動で入ります。手で入れる場合はスプレッドシートの「ユーザー」シートのトークンと、ウェブアプリのURLを入れてください。</div>
+    <label class="f">招待リンクを貼り付けて接続（iPhoneでホーム画面のアイコンから開いたときなど）</label><input type="text" id="cfgLink" placeholder="LINEで届いた招待リンクを長押し→コピー→ここに貼り付け">
+    <button class="btn" onclick="App.pasteInvite()">貼り付けたリンクで接続</button>
+    <div class="small" style="margin-top:12px">招待リンクを開けば自動で入ります。手で入れる場合はスプレッドシートの「ユーザー」シートのトークンと、ウェブアプリのURLを入れてください。</div>
     <label class="f">サーバーURL（GASウェブアプリ）</label><input type="text" id="cfgApi" value="${esc(this.cfg.api)}" placeholder="https://script.google.com/macros/s/…/exec">
     <label class="f">トークン</label><input type="text" id="cfgToken" value="${esc(this.cfg.token)}">
     <button class="btn" onclick="App.saveSettings()">保存して接続</button>
@@ -1410,11 +1413,17 @@ const App={
   goUrl(u){location.href=u},
   async sendSOS(){this.readInputs();const cs=this.sosContacts().filter(c=>c.tel);if(!cs.length)return;
     const body=this.sosText();
-    // Android の sms: は複数宛先をカンマで区切る
-    this.goUrl(`sms:${cs.map(c=>c.tel).join(',')}?body=${encodeURIComponent(body)}`);
+    // Android の sms: は複数宛先をカンマで区切る。iPhone は sms:/open?addresses=…&body=…
+    const tels=cs.map(c=>c.tel.replace(/[^0-9+]/g,'')).join(',');
+    this.goUrl(this.isIOS()?`sms:/open?addresses=${tels}&body=${encodeURIComponent(body)}`:`sms:${tels}?body=${encodeURIComponent(body)}`);
     // チームにも残す（電波が戻ったときに記録として届く）
     try{const l=this.loc;await this.enqueue({...this.baseEvent('note'),memo:'🆘 SOSを発信（'+cs.map(c=>c.name||c.tel).join('・')+'へSMS）'+(this.form.sosWhat?'：'+this.form.sosWhat:''),photos:[]})}catch(e){}
   },
+  async pasteInvite(){const v=($('#cfgLink')?.value||'').trim();let api='',token='';
+    try{const u=new URL(v);api=u.searchParams.get('api')||'';token=u.searchParams.get('token')||''}catch(e){}
+    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(api)||!/^[A-Za-z0-9]{8,64}$/.test(token))return toast('招待リンクを読み取れませんでした。LINEのリンクを長押しして、全部コピーしてから貼り付けてください',5000);
+    this.cfg={api,token};LS.set('cfg',this.cfg);this.closeSheet();toast('招待リンクを読み込みました');await this.sync(true)},
+  isIOS(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)},
   async saveSettings(){this.cfg={api:$('#cfgApi').value.trim(),token:$('#cfgToken').value.trim()};LS.set('cfg',this.cfg);this.closeSheet();await this.sync(true)},
   // 全記録・罠台帳をCSVで保存（Excelで文字化けしないよう先頭にBOM）
   exportAll(){const recs=this.records();if(!recs&&!this.traps().length)return toast('まだ記録がありません。電波のある所で一度開いてください',4000);
