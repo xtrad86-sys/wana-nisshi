@@ -184,6 +184,34 @@ a{color:var(--blue)}
 #viewer .cap{color:#fff;font-size:14px;padding:10px;text-align:center}
 #viewer .x{position:absolute;top:max(10px,env(safe-area-inset-top));right:10px;border:0;border-radius:20px;padding:8px 14px;background:rgba(255,255,255,.2);color:#fff;font-size:15px}
 .tag.cam{background:#eef1f6;color:#2a5b8a}
+#forms{display:none;position:fixed;inset:0;z-index:55;background:#fff;flex-direction:column}
+#forms.open{display:flex}
+#forms .bar{display:flex;gap:8px;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#f6f7f5}
+#forms .bar b{flex:1;font-size:15px}
+#forms .bar button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;font-size:14px}
+#forms .bar button.pr{background:var(--accent,#2f6b3a);color:#fff;border-color:transparent}
+#formsBody{flex:1;overflow:auto;padding:10px 12px 40px}
+#formsBody h3{margin:6px 0 4px;font-size:16px}
+#formsBody h4{margin:16px 0 4px;font-size:14px;background:#333;color:#fff;padding:4px 8px;border-radius:4px}
+#formsBody .fi{font-size:13px;margin:2px 0}
+#formsBody .tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+#formsBody table{border-collapse:collapse;font-size:12px;min-width:100%}
+#formsBody th,#formsBody td{border:1px solid #999;padding:3px 5px;white-space:nowrap;text-align:left}
+#formsBody th{background:#ddd;white-space:normal;min-width:44px}
+#formsBody .fn{font-size:12px;color:#555;margin:6px 0}
+#formsBody .pb{border-top:2px dashed #ccc;margin:22px 0 8px}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body>*:not(#forms){display:none!important}
+  #forms{position:static;display:block!important}
+  #forms .bar,#formsBody .noprint{display:none!important}
+  #formsBody{overflow:visible;padding:0}
+  #formsBody .tw{overflow:visible}
+  #formsBody th,#formsBody td{white-space:normal;font-size:9pt}
+  #formsBody .pb{border:0;page-break-before:always;margin:0}
+  #formsBody h4{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #formsBody th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -205,6 +233,7 @@ a{color:var(--blue)}
   <svg id="crosshair" viewBox="0 0 44 44"><circle cx="22" cy="22" r="9" fill="none" stroke="#c8611d" stroke-width="3"/><path d="M22 0v13M22 31v13M0 22h13M31 22h13" stroke="#c8611d" stroke-width="3"/></svg>
   <div id="fixPanel"></div><div id="zoneLegend"></div></div></div>
 <div id="viewer" onclick="App.closeViewer()"><button class="x">閉じる</button><button class="x" style="right:auto;left:10px" onclick="event.stopPropagation();App.saveViewer()">スマホに保存</button><img id="viewerImg" alt=""><div class="cap" id="viewerCap"></div></div>
+<div id="forms"><div class="bar"><button onclick="App.closeForms()">← 戻る</button><b>自分の提出用の表</b><button onclick="App.openForms(true)">更新</button><button class="pr" onclick="App.printForms()">印刷・PDFで保存</button></div><div id="formsBody"></div></div>
 <div class="toast" id="toast"></div>
 <input type="file" id="fileIn" accept="image/*" capture="environment" style="display:none">
 
@@ -227,10 +256,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.16';
+const APP_VER='3.17';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.17':['「📄 自分の提出用の表」を追加：自分の出猟カレンダー・登録証裏面を、アプリでいつでも見られます（ほかの人の分は見えません）','その画面の「印刷・PDFで保存」で、印刷やPDF保存ができます。押し忘れがないか、ときどき確かめてください'],
   '3.16':['罠に「区分」を追加：チーム研究（綾部市内）／個人（研究外）。綾部市の外の罠は自動で「個人（研究外）」になり、研究の集計・市への報告には入りません（自分の記録としてはいつもどおり見られます）','罠に使う通知機器を選べるように（チーム備品／個人所有）。チーム備品を研究外の罠に使うときは注意が出ます','見回り終了のときにも区分を選べます（市外だけの見回りは「個人」）'],
   '3.15.2':['スマホの画面下の「戻る」（◁）で、開いている画面（入力・地図・写真）だけが閉じるように。ホーム画面では2回続けて押すとアプリが閉じます'],
   '3.15.1':['更新のお知らせが長いとき、画面からはみ出して「OK」が押せなかったのを修正（お知らせの中だけスクロールし、ボタンはいつも下に見える）'],
@@ -462,7 +492,7 @@ const App={
     if(!recs){h+=`<h2><span>最近の記録</span></h2><div class="card">`;
     if(!recent.length)h+=`<div class="empty">まだ記録がありません</div>`;}
     for(const e of recent){h+=`<div class="log"><div class="t">${md(e.date)} ${esc(e.time||'')}</div><div>${e.pending?'<span class="tag pending">未送信</span>':''}<b>${TYPE_JA[e.type]}</b> ${esc(e.trapId||'')} ${esc(e.species||'')}${e.type==='catch'?` ♂${e.male||0} ♀${e.female||0}${+e.unknown?' 不明'+e.unknown:''}`:''} ${esc(e.checkResult&&e.checkResult!=='異常なし'?e.checkResult:'')} <span class="small">${esc(e.mesh||'')}${e.byName&&e.byName!==this.me()?'・'+esc(e.byName):''}</span></div></div>`}
-    h+=`${recs?'':'</div>'}<button class="btn sec" style="margin-top:14px" onclick="App.openManual()">📖 使い方マニュアル${this.state?.manual?.ver?' v'+esc(this.state.manual.ver):''}（PDF）</button>
+    h+=`${recs?'':'</div>'}<button class="btn sec" style="margin-top:14px" onclick="App.openForms()">📄 自分の提出用の表（出猟カレンダー・登録証裏面）</button><button class="btn sec" style="margin-top:8px" onclick="App.openManual()">📖 使い方マニュアル${this.state?.manual?.ver?' v'+esc(this.state.manual.ver):''}（PDF）</button>
       <button class="btn sosbig" onclick="App.openSOS()">🆘 緊急SOS<small>現在地を表示・SMSで知らせる・119／110</small></button><p class="small" style="text-align:center">データはスプレッドシートに保存され、PCで編集できます。<br>わな猟日誌 アプリ v${APP_VER}${this.state?.serverVer?`・サーバー v${esc(this.state.serverVer)}`:''}</p>`;
     $('#main').innerHTML=h;
   },
@@ -477,7 +507,7 @@ const App={
   pushLayer(l){if(this.hist.ignore){this.hist.pending.push(l);return}try{history.pushState({l},'')}catch(e){}},
   popLayer(l){const p=this.hist.pending.lastIndexOf(l);if(p>=0){this.hist.pending.splice(p,1);return}
     if(history.state&&history.state.l===l){this.hist.ignore++;history.back()}},
-  topLayer(){if($('#viewer').classList.contains('open'))return 'viewer';if($('#notice').classList.contains('open'))return 'notice';
+  topLayer(){if($('#viewer').classList.contains('open'))return 'viewer';if($('#notice').classList.contains('open'))return 'notice';if($('#forms').classList.contains('open'))return 'forms';
     if($('#sheet').classList.contains('open'))return 'sheet';if($('#mapView').classList.contains('open'))return 'map';return ''},
   onBack(){
     if(this.hist.ignore>0){this.hist.ignore--;if(!this.hist.ignore){const p=this.hist.pending.splice(0);for(const l of p){try{history.pushState({l},'')}catch(e){}}}return}
@@ -485,6 +515,7 @@ const App={
     if(top){// 端末の戻る：いちばん上の画面を閉じる（履歴はもう1つ戻っているので積み直さない）
       if(top==='viewer'){$('#viewer').classList.remove('open');$('#viewerImg').src=''}
       else if(top==='notice'){$('#notice').classList.remove('open');LS.set('seenVer',APP_VER)}
+      else if(top==='forms'){$('#forms').classList.remove('open')}
       else if(top==='sheet'){$('#sheet').classList.remove('open');$('#sheetBg').classList.remove('open');this.form={}}
       else if(top==='map'){if(this.fixing){this.cancelFix();try{history.pushState({l:'map'},'')}catch(e){}toast('位置の補正をやめました')}else{this.cancelFix();$('#mapView').classList.remove('open')}}
       if(history.state?.l==='root'){try{history.pushState({l:'home'},'')}catch(e){}}
@@ -737,6 +768,43 @@ const App={
       await DB.thumbPut('__manual',d);LS.set('manualVer',r.ver||'');open(d,r.ver)}
     catch(e){if(cached)open(cached,cachedVer);else toast('マニュアルを取得できませんでした：'+(e.message||e),5000)}
   },
+  // 自分の提出用の表（出猟カレンダー・登録証裏面）。サーバーで本人の分だけ作って表示する。印刷・PDF保存もできる
+  async openForms(refresh){
+    if(this.helper())return toast('提出用の表は猟師だけが見られます');
+    const el=$('#forms'),body=$('#formsBody');
+    if(!el.classList.contains('open')){this.pushLayer('forms');el.classList.add('open')}
+    const cached=LS.get('forms',null);
+    if(cached&&!refresh)this.renderForms(cached,true);
+    if(!navigator.onLine||!this.cfg.api){if(!cached)body.innerHTML='<div class="alert">電波のある所で開いてください。一度開くと、圏外でも前回の表が見られます。</div>';else toast('圏外のため、前回取得した表を表示しています',4000);return}
+    if(!cached||refresh)body.innerHTML='<div class="empty">表を作っています…</div>';
+    try{if(this.queue.length)await this.sync();}catch(e){}
+    try{const r=await this.post({action:'forms'});if(!r.forms)throw new Error(r.error||'取得できませんでした');
+      LS.set('forms',r.forms);if(el.classList.contains('open'))this.renderForms(r.forms,false)}
+    catch(e){if(cached){this.renderForms(cached,true);toast('最新の表を取得できませんでした：'+(e.message||e),5000)}else body.innerHTML=`<div class="alert red">表を取得できませんでした：${esc(e.message||e)}</div>`}
+  },
+  closeForms(){if($('#forms').classList.contains('open'))this.popLayer('forms');$('#forms').classList.remove('open')},
+  printForms(){if(!$('#formsBody table'))return toast('表を読み込んでから押してください');
+    toast('印刷の画面で「PDFとして保存」を選ぶと、PDFでスマホに残せます',5000);setTimeout(()=>window.print(),300)},
+  renderForms(f,old){
+    const txt=v=>String(v==null?'':v).trim(),blank=r=>!r.some(txt),vals=r=>r.map(txt).filter(Boolean);
+    const table=(head,rows)=>{let w=0;[head,...rows].forEach(r=>r.forEach((v,i)=>{if(txt(v))w=Math.max(w,i+1)}));
+      const cut=r=>r.slice(0,w);
+      return `<div class="tw"><table><tr>${cut(head).map(v=>`<th>${esc(v)}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${cut(r).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):''}</table></div>`};
+    // rows：シートと同じ行。heads：見出し（黒帯）の行番号（1始まり）。黒帯の次の行が表の項目、そのあと空行までが中身
+    const build=(rows,heads,headRow)=>{let h='',i=1;const hs=heads.map(x=>x-1);
+      while(i<rows.length){const r=rows[i];
+        if(hs.includes(i)||i===headRow-1){
+          let hdr=i;if(hs.includes(i)){h+=`<h4>${esc(txt(r[0]))}</h4>`;const note=vals(r.slice(1)).join(' ');if(note)h+=`<div class="fn">${esc(note)}</div>`;hdr=i+1}
+          const body=[];let j=hdr+1;while(j<rows.length&&!blank(rows[j])&&!hs.includes(j)){body.push(rows[j]);j++}
+          h+=table(rows[hdr]||[],body);i=j;continue}
+        if(!blank(r))h+=`<div class="${i>2?'fn':'fi'}">${vals(r).map(esc).join('　')}</div>`;
+        i++}
+      return h};
+    const cal=f.cal.rows,reg=f.reg.rows;
+    let h=`<div class="noprint alert" style="margin-bottom:8px">${old?'<b>前回取得した表です。</b>':''}${esc(f.asOf)} 時点で<b>サーバーに届いている記録</b>から作った、${esc(f.name)}さんの分だけの表です。スマホに残っている未送信の記録は入りません。<br>書類の中身は自分で確かめてから提出してください。押し忘れた日や捕獲は載りません。</div>`;
+    h+=`<h3>${esc(txt(cal[0][0]))}</h3><div class="fi">猟期：${esc(f.season)}（${esc(f.asOf)} 時点）</div>`+build(cal,f.cal.heads,0);
+    h+=`<div class="pb"></div><h3>${esc(txt(reg[0][0]))}</h3>`+build(reg,[],f.reg.head);
+    $('#formsBody').innerHTML=h},
   closeNotice(){if($('#notice').classList.contains('open'))this.popLayer('notice');$('#notice').classList.remove('open');LS.set('seenVer',APP_VER)},
   closeViewer(){if($('#viewer').classList.contains('open'))this.popLayer('viewer');$('#viewer').classList.remove('open');$('#viewerImg').src=''},
   formPhoto(id){const t=this.traps().find(x=>x.id===id);if(!t)return;
@@ -1280,6 +1348,7 @@ const App={
     <div class="row"><button class="btn sec" type="button" onclick="App.addSosContact()">＋ 連絡先を追加</button><button class="btn" type="button" onclick="App.saveSosContacts()">連絡先を保存</button></div>
     <div class="card" style="margin-top:16px"><div class="small">利用者：${esc(this.me()||'未接続')}・未送信：${this.queue.length}件<br>アプリ v${APP_VER}・サーバー ${this.state?.serverVer?'v'+esc(this.state.serverVer):'（確認できず）'}${this.lastErr?`<br>最後のエラー：${esc(this.lastErr)}（${esc({offline:'圏外',net:'電波・通信',auth:'招待リンク',server:'サーバー'}[this.errKind]||'')}）`:''}</div></div>
     <button class="btn sec" onclick="App.openManual()">📖 使い方マニュアル${this.state?.manual?.ver?' v'+esc(this.state.manual.ver):''}（PDF）</button>
+    ${this.helper()?'':`<button class="btn sec" onclick="App.closeSheet();App.openForms()">📄 自分の提出用の表（出猟カレンダー・登録証裏面）</button>`}
     <button class="btn sec" onclick="App.exportAll()">💾 全記録をスマホに保存（CSV・オフライン用）</button>
     <div class="small">記録と罠台帳を、表計算ソフトで開けるファイル（CSV）にしてスマホの「ダウンロード」に保存します。サーバーやネットが使えないときの控えです。月に1回と、猟期の終わりに。</div>
     <button class="btn sec" onclick="App.exportQueue()">未送信データを書き出す（予備）</button>
