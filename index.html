@@ -256,10 +256,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.17';
+const APP_VER='3.18';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.18':['「書類に使う情報」（狩猟者登録番号・居住地）を自分で入れられるように（⚙ からいつでも直せます）。府に出す書類の登録番号・居住地の欄に使います'],
   '3.17':['「📄 自分の提出用の表」を追加：自分の出猟カレンダー・登録証裏面を、アプリでいつでも見られます（ほかの人の分は見えません）','その画面の「印刷・PDFで保存」で、印刷やPDF保存ができます。押し忘れがないか、ときどき確かめてください'],
   '3.16':['罠に「区分」を追加：チーム研究（綾部市内）／個人（研究外）。綾部市の外の罠は自動で「個人（研究外）」になり、研究の集計・市への報告には入りません（自分の記録としてはいつもどおり見られます）','罠に使う通知機器を選べるように（チーム備品／個人所有）。チーム備品を研究外の罠に使うときは注意が出ます','見回り終了のときにも区分を選べます（市外だけの見回りは「個人」）'],
   '3.15.2':['スマホの画面下の「戻る」（◁）で、開いている画面（入力・地図・写真）だけが閉じるように。ホーム画面では2回続けて押すとアプリが閉じます'],
@@ -442,6 +443,7 @@ const App={
     let h='';
     // 警告
     if(!this.syncing&&st.msg)h+=`<div class="alert${st.level==='err'?' red':''}"><b>${esc(st.title)}</b><br>${esc(st.msg)}${st.retry?`<br><button class="iconbtn" style="margin-top:6px" onclick="App.sync(true)">もう一度送る</button>`:''}</div>`;
+    if(this.needProfile())h+=`<div class="card"><b>書類に使う情報を入れてください</b><div class="small">府に出す書類（出猟カレンダー・登録証裏面）の「登録番号」「居住地」の欄に使います。管理者のスプレッドシートにだけ保存されます。</div>${this.profileFields('h')}<button class="btn" style="margin-top:8px" onclick="App.saveProfile('h')">保存</button></div>`;
     if(t<s.seasonStart||t>s.seasonEnd)h+=`<div class="alert">今日は猟期外です（猟期 ${md(s.seasonStart)}〜${md(s.seasonEnd)}）。</div>`;
     else if(t>s.otherEnd)h+=`<div class="alert">シカ・イノシシ以外の猟期は ${md(s.otherEnd)} で終了しています。</div>`;
     const late=this.activeTraps().filter(x=>x.owner===this.me()&&x.lastCheck&&daysBetween(x.lastCheck,t)>s.checkWarnDays);
@@ -768,6 +770,19 @@ const App={
       await DB.thumbPut('__manual',d);LS.set('manualVer',r.ver||'');open(d,r.ver)}
     catch(e){if(cached)open(cached,cachedVer);else toast('マニュアルを取得できませんでした：'+(e.message||e),5000)}
   },
+  // 書類に使う情報（狩猟者登録番号・居住地）。本人が入れて、サーバーがユーザーシートに書く
+  needProfile(){const m=this.state?.me;return !!(m&&!this.helper()&&'regNo' in m&&(!String(m.regNo||'').trim()||!String(m.home||'').trim()))},
+  profileFields(k){const m=this.state?.me||{};return `<label class="f">狩猟者登録番号（わな猟）</label><input type="text" id="pfReg${k}" value="${esc(m.regNo||'')}" placeholder="登録証に書いてある番号" maxlength="40">
+    <label class="f">居住地（市町村）</label><input type="text" id="pfHome${k}" value="${esc(m.home||'')}" placeholder="例：綾部市" maxlength="20">`},
+  async saveProfile(k){const reg=($('#pfReg'+k)?.value||'').trim(),home=($('#pfHome'+k)?.value||'').trim();
+    if(!reg||!home)return toast('登録番号と居住地の両方を入れてください');
+    if(!/[市町村区]$/.test(home)&&!confirm(`居住地「${home}」は市町村名ですか？（例：綾部市）\nこのまま保存するなら「OK」`))return;
+    if(!navigator.onLine||!this.cfg.api)return toast('電波のある所で保存してください',4000);
+    try{const r=await this.post({action:'profile',regNo:reg,home});if(!r.profile)throw new Error(r.error||'保存できませんでした');
+      if(this.state?.me){this.state.me.regNo=r.profile.regNo;this.state.me.home=r.profile.home;LS.set('state',this.state)}
+      try{localStorage.removeItem('forms')}catch(e){}
+      toast('書類に使う情報を保存しました');if(k==='s')this.closeSheet();this.render()}
+    catch(e){toast('保存できませんでした：'+(e.message||e),5000)}},
   // 自分の提出用の表（出猟カレンダー・登録証裏面）。サーバーで本人の分だけ作って表示する。印刷・PDF保存もできる
   async openForms(refresh){
     if(this.helper())return toast('提出用の表は猟師だけが見られます');
@@ -1337,6 +1352,7 @@ const App={
     <label class="f">トークン</label><input type="text" id="cfgToken" value="${esc(this.cfg.token)}">
     <button class="btn" onclick="App.saveSettings()">保存して接続</button>
     ${this.helper()?`<div class="card" style="margin-top:14px"><div class="small">役割：協力者（獣害・目撃・痕跡・意見の報告）</div></div>`:`
+    ${this.helper()||!this.state?.me?'':`<div class="card" style="margin-top:14px"><b>書類に使う情報</b><div class="small">名前：${esc(this.me())}（名前を変えるときは管理者へ）</div>${this.profileFields('s')}<button class="btn sec" style="margin-top:8px" onclick="App.saveProfile('s')">書類に使う情報を保存</button></div>`}
     <label class="checkrow" style="margin-top:14px"><input type="checkbox" ${this.research()?'checked':''} onchange="App.setResearch(this.checked)"><span><b>研究に参加する</b>（プロジェクトチームX）</span></label>
     <div class="hint">オンにすると、見回りの開始・終了、罠の通知のしかた・電波、捕獲から処理までの時間などの欄が出ます。どれも入力しなくても保存できます。府の様式（出猟カレンダーなど）は変わりません。</div>
     ${this.role()==='代表'?`<button class="btn sec" onclick="App.exportResearch()">📊 研究集計をCSVで書き出す（代表者用）</button><div class="small">月別の見回り・通知あり／なし・電波・処理時間の集計です。罠の位置・住所・名前は入りません。</div>`:''}`}
