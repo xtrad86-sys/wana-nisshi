@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>わな猟日誌 通信の点検</title>
+<style>
+body{font:15px/1.5 -apple-system,system-ui,sans-serif;margin:0;padding:14px;background:#f4f2ec;color:#222}
+h1{font-size:18px;margin:0 0 8px}
+.small{font-size:12px;color:#555}
+input{width:100%;box-sizing:border-box;font-size:14px;padding:8px;border:1px solid #bbb;border-radius:8px}
+button{font-size:16px;padding:10px 14px;border:0;border-radius:10px;background:#1f3a2b;color:#fff;margin:10px 0;width:100%}
+.r{background:#fff;border-radius:10px;padding:8px 10px;margin:8px 0;border-left:6px solid #aaa;word-break:break-all}
+.ok{border-color:#2e7d32}.ng{border-color:#c62828}
+.r b{display:block}
+</style></head><body>
+<h1>わな猟日誌 通信の点検</h1>
+<div class="small">このページは、スマホからサーバーへの通信を何通りか試して、結果を表示するだけです。記録は送りません。終わったら画面全体のスクショを管理者に送ってください。</div>
+<label class="small" style="display:block;margin-top:10px">サーバーURL（空欄なら、このスマホのアプリの設定を使います）</label>
+<input id="api" placeholder="https://script.google.com/macros/s/…/exec">
+<button onclick="run()">点検を始める</button>
+<div id="out"></div>
+<script>
+const $=s=>document.querySelector(s);
+let cfg={};try{cfg=JSON.parse(localStorage.getItem('cfg')||'{}')||{}}catch(e){}
+if(cfg.api)$('#api').value=cfg.api;
+function show(name,ok,msg){const d=document.createElement('div');d.className='r '+(ok?'ok':'ng');d.innerHTML='<b>'+(ok?'○ ':'× ')+name+'</b>'+msg.replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));$('#out').appendChild(d)}
+async function t(name,fn){const t0=Date.now();try{const r=await fn();show(name,true,r+'（'+(Date.now()-t0)+'ms）')}catch(e){show(name,false,(e&&e.name||'')+'：'+(e&&e.message||e)+'（'+(Date.now()-t0)+'ms）')}}
+const desc=async r=>{const tx=await r.text();return 'status '+r.status+(r.redirected?'・転送あり':'')+'・'+tx.slice(0,80)};
+async function run(){
+  const api=$('#api').value.trim();$('#out').innerHTML='';
+  show('端末',true,navigator.userAgent+'・オンライン:'+navigator.onLine+'・アプリ設定:'+(cfg.api?'あり':'なし')+'・トークン:'+(cfg.token?'あり':'なし'));
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(api)){show('サーバーURL',false,'URLが正しくありません');return}
+  const body=JSON.stringify({action:'state',token:'diag-test-0000'});
+  await t('1 GET（サーバーが動いているか）',async()=>desc(await fetch(api)));
+  await t('2 POST（アプリと同じ送り方）',async()=>desc(await fetch(api,{method:'POST',body,redirect:'follow'})));
+  await t('3 POST・Cookieなし',async()=>desc(await fetch(api,{method:'POST',body,redirect:'follow',credentials:'omit'})));
+  await t('4 POST・text/plain指定',async()=>desc(await fetch(api,{method:'POST',body,headers:{'Content-Type':'text/plain;charset=utf-8'}})));
+  await t('5 XMLHttpRequest',()=>new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',api);x.onload=()=>res('status '+x.status+'・'+String(x.responseText).slice(0,80));x.onerror=()=>rej(new Error('通信エラー（status '+x.status+'）'));x.ontimeout=()=>rej(new Error('時間切れ'));x.timeout=30000;x.send(body)}));
+  show('完了',true,'この画面全体のスクショを管理者に送ってください');
+}
+</script></body></html>

@@ -257,10 +257,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.20.1';
+const APP_VER='3.20.2';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.20.2':['つながらないときの案内に、スマホが返した理由（英語）も出すように。通信の点検ページ（diag.html）を追加'],
   '3.20.1':['まだ一度もつながっていないときに、つながらない理由を画面に出すように（前は「同期済」と出てしまうことがありました）'],
   '3.20':['写真は「＋撮影」のほかに「＋写真を選ぶ」でスマホの中の写真からも入れられるように（記録の修正画面でも）','捕獲の入力を途中で閉じても「下書き」が残り、もう一度「捕獲」を押すと続きから入力できるように','「捕獲を記録」で保存できなかったときは、理由を表示するように（入力は下書きに残ります）','捕獲のあとの罠を「掛け直す（再設置）」「一旦無作動（休止）」「撤去する」から選べるように。休止中の罠は一覧に「休止中」と出て、見回りの遅れの警告から外れます'],
   '3.19':['シカ捕獲強化事業の頭数を「申請ごと」に（一緒に申請した人の合計／1人で申請した人は自分の分だけ）。申請していない人には出ません'],
@@ -1215,7 +1216,7 @@ const App={
     try{r=await fetch(this.cfg.api,{method:'POST',body:data,signal:ctl.signal,redirect:'follow'});txt=await r.text()}
     catch(e){clearTimeout(tm);
       if(e.name==='AbortError')throw fail('時間切れ（電波が弱いか、写真が大きい）','net');
-      throw fail(navigator.onLine?'サーバーにつながりません（電波が弱いか、サーバーURLの間違い）':'圏外です',navigator.onLine?'net':'offline')}
+      throw fail(navigator.onLine?'サーバーにつながりません（電波が弱いか、サーバーURLの間違い）［'+(e&&e.message||e)+'］':'圏外です',navigator.onLine?'net':'offline')}
     clearTimeout(tm);
     let j;try{j=JSON.parse(txt)}catch(e){throw fail(/<html/i.test(txt)?'サーバーが応答しません（Apps Scriptのデプロイ・公開範囲）':'サーバーの応答が読めません','server')}
     if(!j.ok)throw fail(j.error||'サーバーエラー',/トークン/.test(j.error||'')?'auth':'server');
