@@ -256,10 +256,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.18.1';
+const APP_VER='3.19';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.19':['シカ捕獲強化事業の頭数を「申請ごと」に（一緒に申請した人の合計／1人で申請した人は自分の分だけ）。申請していない人には出ません'],
   '3.18.1':['iPhone対応：⚙ に「招待リンクを貼り付けて接続」を追加（iPhoneはホーム画面のアイコンから開くと、Safariで開いたときの設定が引き継がれないため）','iPhoneでSOSのSMSに宛先・本文が入るように'],
   '3.18':['「書類に使う情報」（狩猟者登録番号・居住地）を自分で入れられるように（⚙ からいつでも直せます）。府に出す書類の登録番号・居住地の欄に使います'],
   '3.17':['「📄 自分の提出用の表」を追加：自分の出猟カレンダー・登録証裏面を、アプリでいつでも見られます（ほかの人の分は見えません）','その画面の「印刷・PDFで保存」で、印刷やPDF保存ができます。押し忘れがないか、ときどき確かめてください'],
@@ -479,7 +480,7 @@ const App={
     // シカ事業
     const deer=this.state?.deer;
     if(deer){const pct=Math.min(100,deer.total/Math.max(deer.min,1)*100);
-      h+=`<h2><span>シカ捕獲強化事業（チーム合計）</span></h2><div class="card deer">
+      h+=`<h2><span>シカ捕獲強化事業（${esc(deer.label||'チーム合計')}）</span></h2><div class="card deer">
       <div><b style="font-size:22px">${deer.total}</b> 頭 <span class="small">（対象期間 〜${md(s.deerEnd)}・${deer.min}頭以上で支給）</span></div>
       <div class="bar"><i style="width:${pct}%"></i></div>
       <div class="small">${deer.eligible?`奨励金見込 ${deer.amount.toLocaleString()}円`:`あと ${deer.min-deer.total} 頭で支給対象`}・完了報告期限 ${md(s.deerReport)}</div>
