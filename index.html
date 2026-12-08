@@ -257,10 +257,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.20';
+const APP_VER='3.20.1';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.20.1':['まだ一度もつながっていないときに、つながらない理由を画面に出すように（前は「同期済」と出てしまうことがありました）'],
   '3.20':['写真は「＋撮影」のほかに「＋写真を選ぶ」でスマホの中の写真からも入れられるように（記録の修正画面でも）','捕獲の入力を途中で閉じても「下書き」が残り、もう一度「捕獲」を押すと続きから入力できるように','「捕獲を記録」で保存できなかったときは、理由を表示するように（入力は下書きに残ります）','捕獲のあとの罠を「掛け直す（再設置）」「一旦無作動（休止）」「撤去する」から選べるように。休止中の罠は一覧に「休止中」と出て、見回りの遅れの警告から外れます'],
   '3.19':['シカ捕獲強化事業の頭数を「申請ごと」に（一緒に申請した人の合計／1人で申請した人は自分の分だけ）。申請していない人には出ません'],
   '3.18.1':['iPhone対応：⚙ に「招待リンクを貼り付けて接続」を追加（iPhoneはホーム画面のアイコンから開くと、Safariで開いたときの設定が引き継がれないため）','iPhoneでSOSのSMSに宛先・本文が入るように'],
@@ -384,6 +385,12 @@ const App={
       return {level:'err',badge:'⚠ サーバー '+n,title:`サーバー側の問題で未送信 ${n}件（システム側）`,msg:'内容：'+this.lastErr+'。この画面のスクショを管理者に送ってください。記録はスマホに残っています。',retry:true};
     }
     if(n)return {level:'warn',badge:'未送信 '+n,title:'',msg:'',retry:false};
+    // 一度もサーバーから受け取れていない（名前も出ない）ときは、同期済と出さずに理由を出す
+    if(!this.state){
+      if(this.lastErr){const k=this.errKind;
+        if(k==='auth')return {level:'err',badge:'⚠ 招待リンク',title:'招待リンクが使えません',msg:this.lastErr+'。管理者に招待リンクを送り直してもらい、⚙「招待リンクを貼り付けて接続」に貼ってください',retry:true};
+        return {level:'err',badge:'⚠ つながりません',title:'まだサーバーにつながっていません',msg:'内容：'+this.lastErr+'。この画面のスクショを管理者に送ってください',retry:true}}
+      return {level:'warn',badge:'接続中…',title:'',msg:'',retry:false}}
     return {level:'',badge:'✓ 同期済',title:'',msg:''};
   },
   prefix(){return this.state?.me?.prefix||(this.me()||'?').charAt(0)},
