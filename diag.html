@@ -34,6 +34,21 @@ async function run(){
   await t('3 POST・Cookieなし',async()=>desc(await fetch(api,{method:'POST',body,redirect:'follow',credentials:'omit'})));
   await t('4 POST・text/plain指定',async()=>desc(await fetch(api,{method:'POST',body,headers:{'Content-Type':'text/plain;charset=utf-8'}})));
   await t('5 XMLHttpRequest',()=>new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',api);x.onload=()=>res('status '+x.status+'・'+String(x.responseText).slice(0,80));x.onerror=()=>rej(new Error('通信エラー（status '+x.status+'）'));x.ontimeout=()=>rej(new Error('時間切れ'));x.timeout=30000;x.send(body)}));
+  // 6・7はサーバー v4.11 以上が必要（iPhone向けの送り方）
+  const pl=JSON.stringify({action:'ping',token:cfg.token||'diag-test-0000'});
+  await t('6 scriptで受け取る（JSONP）',()=>new Promise((res,rej)=>{const cb='__d'+Date.now();const s=document.createElement('script');const tm=setTimeout(()=>{cleanup();rej(new Error('時間切れ（20秒）'))},20000);
+    const cleanup=()=>{clearTimeout(tm);delete window[cb];s.remove()};
+    window[cb]=o=>{cleanup();res('返事あり・'+JSON.stringify(o).slice(0,80))};s.onerror=()=>{cleanup();rej(new Error('読み込めません'))};
+    s.src=api+'?cb='+cb+'&p='+encodeURIComponent(pl);document.body.appendChild(s)}));
+  await t('7 フォームで送る（iframe）',()=>new Promise((res,rej)=>{const rid='d'+Date.now();const nm='f'+rid;
+    const ifr=document.createElement('iframe');ifr.name=nm;ifr.style.display='none';document.body.appendChild(ifr);
+    const f=document.createElement('form');f.method='POST';f.action=api;f.target=nm;f.style.display='none';
+    for(const [k,v] of [['via','form'],['rid',rid],['payload',pl]]){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.appendChild(i)}
+    document.body.appendChild(f);
+    const tm=setTimeout(()=>{done();rej(new Error('時間切れ（20秒）'))},20000);
+    const on=ev=>{if(ev.data&&ev.data.wanalog===rid){done();res('返事あり・'+String(ev.data.body).slice(0,80))}};
+    const done=()=>{clearTimeout(tm);window.removeEventListener('message',on);f.remove();setTimeout(()=>ifr.remove(),500)};
+    window.addEventListener('message',on);f.submit()}));
   show('完了',true,'この画面全体のスクショを管理者に送ってください');
 }
 </script></body></html>
