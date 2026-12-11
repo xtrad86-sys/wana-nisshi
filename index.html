@@ -257,10 +257,12 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const distM=(a,b,c,d)=>{const R=6371000,r=Math.PI/180,x=(d-b)*r*Math.cos((a+c)/2*r),y=(c-a)*r;return Math.sqrt(x*x+y*y)*R};
-const APP_VER='3.20.2';
+const APP_VER='3.22';
 // マニュアル（PDF）はGoogleドライブに置き、サーバー経由で招待リンクを持つ人だけが開ける
 // 更新のお知らせ（新しい版を上に足していく）
 const CHANGELOG={
+  '3.22':['罠ごとに目的（狩猟／有害駆除）を選べるように。有害駆除の罠と捕獲は、出猟カレンダー・登録証裏面・シカ事業の台帳に入りません。一覧と地図に「有害駆除」と出ます','すでにある罠は「罠の情報を直す」で目的を変えられます'],
+  '3.21':['iPhone対応：中継（Cloudflare）を通してサーバーとやりとりできるように。iPhoneの人は新しい招待リンクを「招待リンクを貼り付けて接続」に貼ってください'],
   '3.20.2':['つながらないときの案内に、スマホが返した理由（英語）も出すように。通信の点検ページ（diag.html）を追加'],
   '3.20.1':['まだ一度もつながっていないときに、つながらない理由を画面に出すように（前は「同期済」と出てしまうことがありました）'],
   '3.20':['写真は「＋撮影」のほかに「＋写真を選ぶ」でスマホの中の写真からも入れられるように（記録の修正画面でも）','捕獲の入力を途中で閉じても「下書き」が残り、もう一度「捕獲」を押すと続きから入力できるように','「捕獲を記録」で保存できなかったときは、理由を表示するように（入力は下書きに残ります）','捕獲のあとの罠を「掛け直す（再設置）」「一旦無作動（休止）」「撤去する」から選べるように。休止中の罠は一覧に「休止中」と出て、見回りの遅れの警告から外れます'],
@@ -320,6 +322,7 @@ const SPECIES=['ニホンジカ','イノシシ','アナグマ','アライグマ'
 const DISPOSAL=['食肉加工施設','自家消費','埋設','保管庫'];
 const CHECK_RESULTS=['異常なし','空はじき','掛け直し','破損・要修理','錯誤捕獲（放獣）','休止（無作動）'];
 const PAUSED='休止（無作動）';
+const PURPOSES=['狩猟','有害駆除'],PEST='有害駆除';
 const AFTER_CATCH=['掛け直す（再設置）','一旦無作動（休止）','撤去する'];
 const WEATHERS=['晴れ','曇り','雨','雪','霧'];
 const TYPE_JA={set:'設置',check:'見回り',catch:'捕獲',remove:'撤去',note:'メモ',fix:'位置補正',photo:'写真追加',edit:'情報修正',recEdit:'記録修正',recDel:'記録削除',patrol:'見回り（研究）',report:'報告'};
@@ -404,14 +407,14 @@ const App={
     for(const q of this.queue){const e=q.ev;
       if(e.type==='recDel'){if(e.kind==='set')m.delete(e.trapId);else if(e.kind==='remove'&&m.has(e.trapId)){const t=m.get(e.trapId);t.status='稼働中';t.removeDate='';t.pending=true}continue}
       if(e.type==='recEdit'){if(e.kind==='set'&&e.fields?.memo!=null&&m.has(e.trapId))m.get(e.trapId).memo=e.fields.memo;continue}
-      if(e.type==='set'){m.set(e.trapId,{id:e.trapId,type:e.trapType,owner:e.owner||this.me(),status:'稼働中',setDate:e.date,mesh:e.mesh,city:e.city,oaza:e.oaza,lat:e.lat,lon:e.lon,memo:e.memo,lastCheck:e.date,catches:0,pending:true,notify:e.research?.notify||'',signal:e.research?.signal||'',lora:e.research?.lora||'',cat:e.research?.cat?catNorm(e.research.cat):'',device:e.research?.device||''})}
+      if(e.type==='set'){m.set(e.trapId,{id:e.trapId,type:e.trapType,owner:e.owner||this.me(),status:'稼働中',setDate:e.date,mesh:e.mesh,city:e.city,oaza:e.oaza,lat:e.lat,lon:e.lon,memo:e.memo,lastCheck:e.date,catches:0,pending:true,purpose:e.purpose||'狩猟',notify:e.research?.notify||'',signal:e.research?.signal||'',lora:e.research?.lora||'',cat:e.research?.cat?catNorm(e.research.cat):'',device:e.research?.device||''})}
       else if(m.has(e.trapId)){const t=m.get(e.trapId);
         if(e.type==='check'||e.type==='catch'){if(!t.lastCheck||e.date>t.lastCheck)t.lastCheck=e.date;t.pending=true}
         if(e.type==='check')t.paused=e.checkResult===PAUSED;
         if(e.type==='catch')t.catches=(+t.catches||0)+(+e.male||0)+(+e.female||0)+(+e.unknown||0);
         if(e.type==='remove'){t.status='撤去済';t.removeDate=e.date;t.pending=true}
         if(e.type==='fix'){Object.assign(t,{lat:e.lat,lon:e.lon,mesh:e.mesh,city:e.city||t.city,oaza:e.oaza||t.oaza,pending:true})}
-        if(e.type==='edit'){Object.assign(t,{type:e.trapType||t.type,owner:e.owner||t.owner,setDate:e.setDate||t.setDate,memo:e.trapMemo??t.memo,pending:true});
+        if(e.type==='edit'){Object.assign(t,{type:e.trapType||t.type,owner:e.owner||t.owner,setDate:e.setDate||t.setDate,memo:e.trapMemo??t.memo,purpose:e.purpose||t.purpose,pending:true});
           if(e.research){for(const k of ['notify','signal','lora','device'])if(e.research[k]!==undefined)t[k]=e.research[k];if(e.research.cat!==undefined)t.cat=catNorm(e.research.cat)}
           if(e.restore){t.status='稼働中';t.removeDate=''}else if(e.removeDate)t.removeDate=e.removeDate}
       }}
@@ -459,7 +462,7 @@ const App={
     // 警告
     if(!this.syncing&&st.msg)h+=`<div class="alert${st.level==='err'?' red':''}"><b>${esc(st.title)}</b><br>${esc(st.msg)}${st.retry?`<br><button class="iconbtn" style="margin-top:6px" onclick="App.sync(true)">もう一度送る</button>`:''}</div>`;
     if(this.needProfile())h+=`<div class="card"><b>書類に使う情報を入れてください</b><div class="small">府に出す書類（出猟カレンダー・登録証裏面）の「登録番号」「居住地」の欄に使います。管理者のスプレッドシートにだけ保存されます。</div>${this.profileFields('h')}<button class="btn" style="margin-top:8px" onclick="App.saveProfile('h')">保存</button></div>`;
-    if(t<s.seasonStart||t>s.seasonEnd)h+=`<div class="alert">今日は猟期外です（猟期 ${md(s.seasonStart)}〜${md(s.seasonEnd)}）。</div>`;
+    if(t<s.seasonStart||t>s.seasonEnd)h+=`<div class="alert">今日は猟期外です（猟期 ${md(s.seasonStart)}〜${md(s.seasonEnd)}）。${this.activeTraps().some(x=>x.owner===this.me()&&x.purpose===PEST)?'有害駆除の罠は、許可の期間内なら使えます。':''}</div>`;
     else if(t>s.otherEnd)h+=`<div class="alert">シカ・イノシシ以外の猟期は ${md(s.otherEnd)} で終了しています。</div>`;
     const late=this.activeTraps().filter(x=>x.owner===this.me()&&!x.paused&&x.lastCheck&&daysBetween(x.lastCheck,t)>s.checkWarnDays);
     if(late.length)h+=`<div class="alert red">見回りが空いている罠：${late.map(x=>esc(x.id)).join('、')}</div>`;
@@ -487,7 +490,7 @@ const App={
     if(!traps.length)h+=`<div class="empty">稼働中の罠はありません。「罠を設置」から登録します。</div>`;
     for(const x of traps){const d=x.lastCheck?daysBetween(x.lastCheck,t):null;
       h+=`<div class="trap" onclick="App.trapMenu('${esc(x.id)}')"><div class="id">${esc(x.id)}</div>
-      <div class="info"><span class="tag ${typeCls(x.type)}">${esc(x.type)}</span>${this.research()&&this.catOf(x)===CAT_P?'<span class="tag">個人</span>':''}${x.paused?'<span class="tag" style="background:#e9e4f5;color:#5a3d9a">休止中</span>':''}${x.pending?'<span class="tag pending">未送信</span>':''}${this.trapPhotos(x.id).length?`<span class="tag cam">写真${this.trapPhotos(x.id).length}</span>`:''}<br><b>${esc(x.mesh||'---')}</b> ${esc((x.oaza||x.city||''))}・${esc(x.owner)}${+x.catches?`・捕獲${x.catches}`:''}</div>
+      <div class="info"><span class="tag ${typeCls(x.type)}">${esc(x.type)}</span>${this.research()&&this.catOf(x)===CAT_P?'<span class="tag">個人</span>':''}${x.purpose===PEST?'<span class="tag" style="background:#fde3e0;color:#a3241a">有害駆除</span>':''}${x.paused?'<span class="tag" style="background:#e9e4f5;color:#5a3d9a">休止中</span>':''}${x.pending?'<span class="tag pending">未送信</span>':''}${this.trapPhotos(x.id).length?`<span class="tag cam">写真${this.trapPhotos(x.id).length}</span>`:''}<br><b>${esc(x.mesh||'---')}</b> ${esc((x.oaza||x.city||''))}・${esc(x.owner)}${+x.catches?`・捕獲${x.catches}`:''}</div>
       <div class="days ${d!=null&&d>s.checkWarnDays&&!x.paused?'late':''}">${d==null?'-':d===0?'今日':d+'日前'}</div></div>`}
     h+=`</div>`;
     // シカ事業
@@ -594,14 +597,18 @@ const App={
     return {id:uid(),type,date:f.date||today(),time:f.time||nowTime(),lat:l?.lat||'',lon:l?.lon||'',acc:l?.acc||'',
       mesh:(f.meshOverride||'').trim()||l?.mesh||'',city:p?.city||'',oaza:p?.oaza||'',...this.autoWeather(),memo:f.memo||'',byName:this.me()}},
 
+  // 罠の目的（v3.22）
+  purposeOf(t){return t&&t.purpose===PEST?PEST:'狩猟'},
+  purposeHtml(){const f=this.form;return `<label class="f">目的</label>${this.chipHtml('purpose',PURPOSES,f.purpose||'狩猟')}${f.purpose===PEST?'<div class="mini" style="color:var(--red)">有害駆除の罠です。許可証の範囲（場所・期間・獣）で使ってください。この罠の捕獲は、出猟カレンダー・登録証裏面・シカ事業の台帳には入りません。</div>':''}`},
   // 罠を設置
   nextId(type){const tt=TRAP_TYPES.find(x=>x.v===type)||TRAP_TYPES[0];const pre=this.prefix()+tt.l+'-';let max=0;for(const t of this.traps()){if(t.id.startsWith(pre)){const n=parseInt(t.id.slice(pre.length));if(n>max)max=n}}return pre+pad(max+1)},
   formSet(preset){
-    this.form={useLoc:true,trapType:'くくりわな',owner:this.me(),preset:preset||null,memo:preset?.memo||'',cat:'',device:'',toggle:['notify','signal','lora'],render:()=>{const f=this.form;if(!f.idEdited)f.trapId=this.nextId(f.trapType);
+    this.form={useLoc:true,trapType:'くくりわな',purpose:'狩猟',owner:this.me(),preset:preset||null,memo:preset?.memo||'',cat:'',device:'',toggle:['notify','signal','lora'],render:()=>{const f=this.form;if(!f.idEdited)f.trapId=this.nextId(f.trapType);
       this.openSheet('罠を設置',`
       <label class="f">わなの種類</label>${this.chipHtml('trapType',TRAP_TYPES.map(x=>x.v),f.trapType)}
       <div class="row"><div><label class="f">罠ID</label><input type="text" data-f="trapId" value="${esc(f.trapId)}" oninput="App.form.idEdited=true"></div>
       <div><label class="f">設置者</label><select data-f="owner">${(this.state?.users||[{name:this.me()}]).map(u=>`<option ${u.name===f.owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div></div>
+      ${this.purposeHtml()}
       ${this.locBlock()}${this.zoneWarnHtml(f.trapType)}${this.dateBlock()}
       <label class="f">目印・設置場所メモ</label><textarea data-f="memo" placeholder="例：沢沿いの獣道、赤テープ">${esc(f.memo||'')}</textarea>
       ${this.photoBlock('<b>おすすめは2枚</b>（地図で場所を思い出す手がかりになります）<br>1枚目（引き）：目印のテープや特徴のある木を入れて、少し離れて<br>2枚目（寄り）：罠を埋めた地面と獣道の向き')}
@@ -619,7 +626,7 @@ const App={
       if(z&&(z.cls===1||(z.cls===3&&f.trapType==='くくりわな'))&&!confirm(`この場所は「${z.label}」の中の可能性があります（位置図からの目安）。\n紙の位置図と現地の標識を確かめましたか？\n\nそれでも記録しますか？`))return}
     const mine=this.activeTraps().filter(t=>t.owner===f.owner).length+(dup?0:1);
     if(mine>30&&!confirm(`${f.owner}さんの稼働中の罠が${mine}基になります（上限30基）。続けますか？`))return;
-    const ev={...this.baseEvent('set'),trapId:f.trapId.trim(),trapType:f.trapType,owner:f.owner,photos:f.photos||[]};
+    const ev={...this.baseEvent('set'),trapId:f.trapId.trim(),trapType:f.trapType,purpose:f.purpose||'狩猟',owner:f.owner,photos:f.photos||[]};
     const rs=this.rsTrapValues();if(rs)ev.research=rs;
     if(rs&&!this.devCheck(rs))return;
     this.closeSheet();toast(`${ev.trapId} を設置しました${ev.photos.length?'（写真は順に送信します）':''}`);
@@ -666,6 +673,7 @@ const App={
       arrive:ctOk?ct.arrive||'':'',done:ctOk?ct.done||'':'',notifyTime:ctOk?ct.notifyTime||'':'',kind:'catch',afterCatch:'',render:()=>{const f=this.form;const deer=/ジカ|シカ/.test(f.species);
       this.openSheet('捕獲',`
       <label class="f">掛かった罠</label><select data-f="trapId" onchange="App.readInputs();App.renderForm()"><option value="">（罠台帳にない罠・その他）</option>${traps.map(t=>`<option value="${esc(t.id)}" ${t.id===f.trapId?'selected':''}>${esc(t.id)}　${esc(t.type)}　${esc(t.mesh||'')} ${esc(t.oaza||'')}（${esc(t.owner)}）</option>`).join('')}</select>
+      ${(()=>{const ct=traps.find(t=>t.id===f.trapId);return ct&&ct.purpose===PEST?'<div class="mini" style="color:var(--red)">有害駆除の罠です。この捕獲は狩猟の書類（出猟カレンダー・登録証裏面・シカ事業）には入りません。</div>':''})()}
       ${f.trapId?'':this.locBlock()+`<label class="f">猟具</label>${this.chipHtml('trapType',TRAP_TYPES.map(x=>x.v),f.trapType)}`}
       <label class="f">鳥獣の種類</label>${this.chipHtml('species',SPECIES,f.species)}
       <label class="f">頭数</label><div class="row">${['male','female','unknown'].map((k,i)=>`<div><div class="stepper-l">${['オス','メス','不明'][i]}</div><div class="stepper"><button type="button" onclick="App.step('${k}',-1)">−</button><span>${f[k]}</span><button type="button" onclick="App.step('${k}',1)">＋</button></div></div>`).join('')}</div>
@@ -734,7 +742,7 @@ const App={
   // 罠をタップ
   trapMenu(id){const t=this.traps().find(x=>x.id===id);if(!t)return;
     const map=t.lat&&t.lon?`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lon}`:'';
-    this.form={};this.openSheet(id,`<div class="card"><div><span class="tag ${typeCls(t.type)}">${esc(t.type)}</span> 設置者 ${esc(t.owner)}</div>
+    this.form={};this.openSheet(id,`<div class="card"><div><span class="tag ${typeCls(t.type)}">${esc(t.type)}</span>${t.purpose===PEST?'<span class="tag" style="background:#fde3e0;color:#a3241a">有害駆除</span>':''} 設置者 ${esc(t.owner)}</div>
       <div style="font-size:20px;font-weight:800;margin-top:6px">${esc(t.mesh||'---')} <span style="font-size:15px;font-weight:600">${esc((t.city||'')+(t.oaza||''))}</span></div>
       <div class="small">設置 ${md(t.setDate)}・最終見回り ${md(t.lastCheck)||'-'}・捕獲 ${+t.catches||0}頭</div>${t.paused?'<div class="alert" style="margin-top:6px">この罠は<b>休止中（無作動）</b>です。もう一度使うときは「見回り」で結果を「掛け直し」にして記録してください。</div>':''}
       ${this.research()?`<div class="small">区分：${esc(this.catOf(t))}${t.device?`・機器 ${esc(this.devName(t.device))}`:''}</div>${t.devWarn?`<div class="small" style="color:var(--red)">⚠ ${esc(t.devWarn)}</div>`:''}`:''}${t.memo?`<div class="small">メモ：${esc(t.memo)}</div>`:''}
@@ -882,12 +890,13 @@ const App={
     try{await this.enqueue(ev)}catch(e){toast('保存できませんでした：'+(e.message||e),6000)}},
   // 罠の情報を直す
   formEdit(id){const t=this.traps().find(x=>x.id===id);if(!t)return;const removed=t.status!=='稼働中';
-    this.form={trapType:(TRAP_TYPES.find(x=>t.type&&t.type.indexOf(x.v.slice(0,2))===0)||TRAP_TYPES[0]).v,owner:t.owner,setDate:t.setDate,removeDate:t.removeDate||'',trapMemo:t.memo||'',restore:false,
+    this.form={trapType:(TRAP_TYPES.find(x=>t.type&&t.type.indexOf(x.v.slice(0,2))===0)||TRAP_TYPES[0]).v,owner:t.owner,setDate:t.setDate,removeDate:t.removeDate||'',trapMemo:t.memo||'',restore:false,purpose:this.purposeOf(t),
       notify:t.notify||'',signal:t.signal||'',lora:t.lora||'',cat:t.cat?catNorm(t.cat):'',device:t.device||'',editCity:t.city||'',
       orig:{notify:t.notify||'',signal:t.signal||'',lora:t.lora||'',cat:t.cat?catNorm(t.cat):'',device:t.device||''},toggle:['notify','signal','lora'],render:()=>{const f=this.form;
       this.openSheet(id+' の情報を直す',`
       <div class="small">罠IDは記録のつながりに使うため変えられません。位置は地図の「位置を補正」で直します。</div>
       <label class="f">わなの種類</label>${this.chipHtml('trapType',TRAP_TYPES.map(x=>x.v),f.trapType)}
+      ${this.purposeHtml()}
       <label class="f">設置者</label><select data-f="owner">${(this.state?.users||[{name:t.owner}]).map(u=>`<option ${u.name===f.owner?'selected':''}>${esc(u.name)}</option>`).join('')}</select>
       <div class="row"><div><label class="f">設置日</label><input type="date" data-f="setDate" value="${esc(f.setDate||'')}"></div>
       ${removed?`<div><label class="f">撤去日</label><input type="date" data-f="removeDate" value="${esc(f.removeDate||'')}"></div>`:''}</div>
@@ -901,11 +910,11 @@ const App={
     if(!f.setDate)return toast('設置日を入れてください');
     if(f.removeDate&&f.removeDate<f.setDate)return toast('撤去日が設置日より前になっています');
     const ev={id:uid(),type:'edit',date:today(),time:nowTime(),trapId:id,trapType:f.trapType,owner:f.owner,setDate:f.setDate,
-      removeDate:t.status!=='稼働中'&&!f.restore?f.removeDate:'',restore:!!f.restore,trapMemo:f.trapMemo,memo:f.memo||'',byName:this.me(),lat:'',lon:''};
+      removeDate:t.status!=='稼働中'&&!f.restore?f.removeDate:'',restore:!!f.restore,trapMemo:f.trapMemo,purpose:f.purpose||'狩猟',memo:f.memo||'',byName:this.me(),lat:'',lon:''};
     if(this.research()){const o=f.orig||{},rs={};for(const k of ['notify','signal','lora','device'])if((f[k]||'')!==(o[k]||''))rs[k]=f[k]||'';
       const c=this.formCat();if(c!==(o.cat||this.catOf(t)))rs.cat=c;if(Object.keys(rs).length)ev.research=rs;
       if(ev.research&&!this.devCheck({cat:c,device:f.device||''}))return}
-    const same=ev.trapType===((TRAP_TYPES.find(x=>t.type&&t.type.indexOf(x.v.slice(0,2))===0)||{}).v)&&ev.owner===t.owner&&ev.setDate===t.setDate&&ev.trapMemo===(t.memo||'')&&!ev.restore&&(!ev.removeDate||ev.removeDate===t.removeDate)&&!ev.research;
+    const same=ev.trapType===((TRAP_TYPES.find(x=>t.type&&t.type.indexOf(x.v.slice(0,2))===0)||{}).v)&&ev.owner===t.owner&&ev.setDate===t.setDate&&ev.trapMemo===(t.memo||'')&&!ev.restore&&(!ev.removeDate||ev.removeDate===t.removeDate)&&!ev.research&&ev.purpose===this.purposeOf(t);
     if(same)return toast('変更がありません');
     this.closeSheet();toast(`${id} の情報を直しました`);
     try{await this.enqueue(ev)}catch(e){toast('保存できませんでした：'+(e.message||e),6000)}
@@ -973,7 +982,7 @@ const App={
       const np=this.trapPhotos(t.id).length;
       mk.bindTooltip(esc(t.id)+(np?' 📷':''),{permanent:true,direction:'right',offset:[10,0],className:'trap-label'});
       const gm=`https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lon}`;
-      mk.bindPopup(`<b style="font-size:16px">${esc(t.id)}</b> ${esc(t.type)}<br>${esc(t.status)}${t.paused?'（休止中）':''}・設置者 ${esc(t.owner)}<br><b>${esc(t.mesh||'---')}</b> ${esc((t.city||'')+(t.oaza||''))}<br><span style="color:#666">設置 ${md(t.setDate)}${active?`・見回り ${md(t.lastCheck)||'-'}`:`・撤去 ${md(t.removeDate)}`}</span>
+      mk.bindPopup(`<b style="font-size:16px">${esc(t.id)}</b> ${esc(t.type)}<br>${esc(t.status)}${t.paused?'（休止中）':''}${t.purpose===PEST?'・有害駆除':''}・設置者 ${esc(t.owner)}<br><b>${esc(t.mesh||'---')}</b> ${esc((t.city||'')+(t.oaza||''))}<br><span style="color:#666">設置 ${md(t.setDate)}${active?`・見回り ${md(t.lastCheck)||'-'}`:`・撤去 ${md(t.removeDate)}`}</span>
         <button class="pbtn" style="background:#2a5b8a" onclick="App.trapMenu('${esc(t.id)}')">詳細・記録・編集</button>
         ${this.stripHtml(t.id,3)}${np?`<button class="pbtn sec" onclick="App.openPhotos('${esc(t.id)}')">写真をすべて見る（${np}枚）</button>`:''}
         ${active?`<button class="pbtn" onclick="App.startFix('${esc(t.id)}')">位置を補正する</button>`:''}
@@ -1466,7 +1475,7 @@ const App={
   },
   async pasteInvite(){const v=($('#cfgLink')?.value||'').trim();let api='',token='';
     try{const u=new URL(v);api=u.searchParams.get('api')||'';token=u.searchParams.get('token')||''}catch(e){}
-    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(api)||!/^[A-Za-z0-9]{8,64}$/.test(token))return toast('招待リンクを読み取れませんでした。LINEのリンクを長押しして、全部コピーしてから貼り付けてください',5000);
+    if(!/^https:\/\/(script\.google\.com\/.+\/exec|[\w.-]+\.workers\.dev)\/?$/.test(api)||!/^[A-Za-z0-9]{8,64}$/.test(token))return toast('招待リンクを読み取れませんでした。LINEのリンクを長押しして、全部コピーしてから貼り付けてください',5000);
     this.cfg={api,token};LS.set('cfg',this.cfg);this.closeSheet();toast('招待リンクを読み込みました');await this.sync(true)},
   isIOS(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)},
   async saveSettings(){this.cfg={api:$('#cfgApi').value.trim(),token:$('#cfgToken').value.trim()};LS.set('cfg',this.cfg);this.closeSheet();await this.sync(true)},
